@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from main import (
     get_student_loan_interest_rate,
+    get_student_loan_interest_thresholds,
     calculate_student_loan,
+    get_cumulative_inflation,
     get_rpi,
-    STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024,
-    STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024,
     STUDENT_LOAN_INTEREST_ADDITIONAL_RATE,
 )
 
@@ -29,13 +29,12 @@ from main import (
 class TestInterestRateParameters:
     """Verify the interest rate threshold parameters are correct."""
 
-    def test_lower_threshold_2024(self):
-        """Lower income threshold for 2024-25."""
-        assert STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024 == 28_470
-
-    def test_upper_threshold_2024(self):
-        """Upper income threshold for 2024-25."""
-        assert STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024 == 51_245
+    @pytest.mark.parametrize(
+        "year,lower,upper",
+        [(2024, 27_660, 49_585), (2025, 28_470, 51_245), (2026, 29_385, 52_885)],
+    )
+    def test_announced_thresholds(self, year, lower, upper):
+        assert get_student_loan_interest_thresholds(year) == (lower, upper)
 
     def test_additional_rate(self):
         """Maximum additional rate above RPI."""
@@ -54,10 +53,7 @@ class TestInterestRateBelowLowerThreshold:
     def test_income_at_lower_threshold_2025(self):
         """Income exactly at lower threshold should get RPI-only rate."""
         expected_rpi = get_rpi(2025)
-        # Threshold is uprated by RPI from 2024 to 2025
-        from main import get_cumulative_inflation
-        rpi_factor = get_cumulative_inflation(2024, 2025, use_rpi=True)
-        lower_threshold_2025 = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024 * rpi_factor
+        lower_threshold_2025, _ = get_student_loan_interest_thresholds(2025)
 
         rate = get_student_loan_interest_rate(lower_threshold_2025, 2025)
         assert rate == pytest.approx(expected_rpi, abs=0.0001)
@@ -85,9 +81,7 @@ class TestInterestRateAboveUpperThreshold:
         expected_rpi = get_rpi(2025)
         expected_rate = expected_rpi + 0.03
 
-        from main import get_cumulative_inflation
-        rpi_factor = get_cumulative_inflation(2024, 2025, use_rpi=True)
-        upper_threshold_2025 = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024 * rpi_factor
+        _, upper_threshold_2025 = get_student_loan_interest_thresholds(2025)
 
         rate = get_student_loan_interest_rate(upper_threshold_2025, 2025)
         assert rate == pytest.approx(expected_rate, abs=0.0001)
@@ -106,8 +100,7 @@ class TestInterestRateTaper:
 
     def test_midpoint_income_2024(self):
         """Income at midpoint should get RPI + 1.5% (half of 3%)."""
-        lower = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024
-        upper = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024
+        lower, upper = get_student_loan_interest_thresholds(2024)
         midpoint = (lower + upper) / 2
 
         expected_rpi = get_rpi(2024)
@@ -118,8 +111,7 @@ class TestInterestRateTaper:
 
     def test_quarter_point_income_2024(self):
         """Income at quarter point should get RPI + 0.75% (quarter of 3%)."""
-        lower = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024
-        upper = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024
+        lower, upper = get_student_loan_interest_thresholds(2024)
         quarter_point = lower + (upper - lower) * 0.25
 
         expected_rpi = get_rpi(2024)
@@ -130,8 +122,7 @@ class TestInterestRateTaper:
 
     def test_three_quarter_point_income_2024(self):
         """Income at 75% point should get RPI + 2.25% (three-quarters of 3%)."""
-        lower = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024
-        upper = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024
+        lower, upper = get_student_loan_interest_thresholds(2024)
         three_quarter_point = lower + (upper - lower) * 0.75
 
         expected_rpi = get_rpi(2024)
@@ -142,19 +133,24 @@ class TestInterestRateTaper:
 
 
 class TestThresholdUprating:
-    """Test that thresholds are correctly uprated by RPI over time."""
+    """Test the Budget 2025 freeze and the return to RPI uprating."""
+
+    @pytest.mark.parametrize("year", [2027, 2028, 2029])
+    def test_budget_2025_freezes_both_thresholds(self, year):
+        assert get_student_loan_interest_thresholds(year) == (29_385, 52_885)
+        midpoint_income = (29_385 + 52_885) / 2
+        assert get_student_loan_interest_rate(midpoint_income, year) == pytest.approx(
+            get_rpi(year) + 0.015
+        )
 
     def test_thresholds_uprated_2030(self):
         """By 2030, thresholds should be higher due to RPI uprating."""
-        from main import get_cumulative_inflation
+        rpi_factor = get_cumulative_inflation(2029, 2030, use_rpi=True)
+        assert get_student_loan_interest_thresholds(2030) == pytest.approx(
+            (29_385 * rpi_factor, 52_885 * rpi_factor)
+        )
 
-        # Calculate expected thresholds in 2030
-        rpi_factor = get_cumulative_inflation(2024, 2030, use_rpi=True)
-        lower_2030 = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024 * rpi_factor
-        upper_2030 = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024 * rpi_factor
-
-        # At income = £40,000 in 2024, this is well within taper range
-        # But in 2030, £40,000 might be below the lower threshold
+        # Compare the taper at the same nominal income in both years.
         rate_2024 = get_student_loan_interest_rate(40_000, 2024)
         rate_2030 = get_student_loan_interest_rate(40_000, 2030)
 
@@ -214,12 +210,7 @@ class TestStudentLoanWithIncomeContingentInterest:
 
     def test_medium_income_tapered_rate(self):
         """Medium income should get tapered rate between thresholds."""
-        from main import get_cumulative_inflation
-
-        # Use 2025 and uprate thresholds
-        rpi_factor = get_cumulative_inflation(2024, 2025, use_rpi=True)
-        lower = STUDENT_LOAN_INTEREST_LOWER_THRESHOLD_2024 * rpi_factor
-        upper = STUDENT_LOAN_INTEREST_UPPER_THRESHOLD_2024 * rpi_factor
+        lower, upper = get_student_loan_interest_thresholds(2025)
 
         # Income at midpoint of thresholds
         midpoint_income = (lower + upper) / 2

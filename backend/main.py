@@ -50,8 +50,8 @@ STUDENT_LOAN_RATE = 0.09
 STUDENT_LOAN_FORGIVENESS_YEARS = 30
 
 # Plan 2 interest rate parameters (income-contingent)
-# Source: policyengine-uk/parameters/gov/hmrc/student_loans/interest_rates/plan_2/
-# and GOV.UK announcements
+# Sources: PolicyEngine UK PR #1418 and Student Loans Company announcements
+# https://github.com/PolicyEngine/policyengine-uk/pull/1418
 # https://www.gov.uk/government/news/student-loans-interest-and-repayment-threshold-announcement-for-plan-2-and-plan-3-loans
 #
 # Interest rate varies by income:
@@ -63,9 +63,7 @@ STUDENT_LOAN_FORGIVENESS_YEARS = 30
 # Upper threshold is announced separately and historically tracks RPI when not frozen
 # Note: Dates are September (academic year) - we use calendar year as approximation
 #
-# For years beyond 2026:
-# - Lower threshold: frozen at £29,385 through 2029 (Budget 2025 repayment threshold freeze)
-# - Upper threshold: assumed RPI uprating from 2026 base (no announced freeze)
+# Budget 2025 freezes both thresholds for 2027–2029. We assume RPI uprating from 2030.
 STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS = {
     # From policyengine-uk (September dates, using calendar year as key)
     2020: 26_575,  # 2020-09-01
@@ -75,7 +73,7 @@ STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS = {
     2024: 27_660,  # 2024-09-01 (frozen)
     2025: 28_470,  # 2025-09-01
     2026: 29_385,  # 2026-09-01 (GOV.UK announcement)
-    # Budget 2025: repayment threshold frozen 2027-2030, lower interest threshold follows
+    # Budget 2025: lower interest threshold frozen for 2027-2029
     2027: 29_385,  # Frozen (Budget 2025)
     2028: 29_385,  # Frozen (Budget 2025)
     2029: 29_385,  # Frozen (Budget 2025)
@@ -89,7 +87,7 @@ STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS = {
     2024: 49_585,  # 2024-09-01 (frozen)
     2025: 51_245,  # 2025-09-01
     2026: 52_885,  # 2026-09-01 (GOV.UK announcement)
-    # Budget 2025: interest rate thresholds frozen 2027-2030 (OBR EFO Nov 2025, section 3.22)
+    # Budget 2025: upper interest threshold frozen for 2027-2029 (OBR EFO Nov 2025, section 3.22)
     2027: 52_885,  # Frozen (Budget 2025)
     2028: 52_885,  # Frozen (Budget 2025)
     2029: 52_885,  # Frozen (Budget 2025)
@@ -373,10 +371,8 @@ def calculate_ni(gross_income: float) -> float:
 def get_student_loan_interest_thresholds(year: int) -> tuple[float, float]:
     """Get the interest rate thresholds for a given year.
 
-    Lower threshold: equals repayment threshold, frozen 2027-2029 per Budget 2025,
-    then assumed RPI uprating from 2030.
-
-    Upper threshold: no announced freeze, assumed RPI uprating from 2026 base.
+    Both thresholds are frozen for 2027-2029 per Budget 2025.
+    From 2030 we assume RPI uprating from the last frozen values.
 
     Args:
         year: Calendar year
@@ -404,7 +400,7 @@ def get_student_loan_interest_thresholds(year: int) -> tuple[float, float]:
     elif year < min(upper_known_years):
         upper_threshold = STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS[min(upper_known_years)]
     else:
-        # Beyond 2026: RPI uprate from 2026 base (no announced freeze)
+        # Beyond 2029: RPI uprate from the last frozen value
         last_known_year = max(upper_known_years)
         base_value = STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS[last_known_year]
         rpi_factor = get_cumulative_inflation(last_known_year, year, use_rpi=True)

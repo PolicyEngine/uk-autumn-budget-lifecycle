@@ -718,7 +718,7 @@
                 <li>Earnings grow with age following typical career progression, plateauing at 2.2x starting salary from age 50.</li>
                 <li>CPI inflation follows <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank">OBR forecasts</a> then 2% long-term; RPI follows OBR forecasts then 2.39% long-term.</li>
                 <li>State pension uses <a href="https://media.quilter.com/search/state-pension-just-15p-shy-of-breaching-tax-allowances-in-2026-forecasts-obr/" target="_blank">OBR projections</a> for 2024-2027 (triple lock applied), then grows at 4% annually — based on OBR's <a href="https://obr.uk/frs/fiscal-risks-and-sustainability-july-2025/" target="_blank">fiscal sustainability analysis</a> showing the triple lock averages ~0.5pp above earnings growth (2% productivity + 2% CPI target ≈ 4% earnings).</li>
-                <li><strong>Student loan interest rates</strong> are income-contingent: RPI only below the lower threshold (£29,385 in 2026), tapered to RPI+3% at the upper threshold (£52,885 in 2026). The lower threshold equals the repayment threshold and is frozen 2027-2029 per Budget 2025. The upper threshold has no announced freeze, so we assume RPI uprating from 2026. Historical thresholds from <a href="https://github.com/PolicyEngine/policyengine-uk/tree/main/policyengine_uk/parameters/gov/hmrc/student_loans/interest_rates/plan_2" target="_blank">PolicyEngine-UK</a>.</li>
+                <li><strong>Plan 2 student loan interest</strong> is RPI up to £29,385 and rises to RPI + 3% at £52,885. Budget 2025 freezes both thresholds at these levels for 2027–2029. The model assumes RPI uprating from 2030. Historical thresholds come from <a href="https://github.com/PolicyEngine/policyengine-uk/tree/main/policyengine_uk/parameters/gov/hmrc/student_loans/interest_rates/plan_2" target="_blank">PolicyEngine-UK</a>.</li>
                 <li>Unearned income (dividends, savings interest, property income) grows with CPI to maintain real value.</li>
                 <li>Positive values (green) indicate the reform makes you better off; negative (red) means worse off.</li>
             </ul>
@@ -1607,13 +1607,12 @@
 
         // Student loan detail chart
         function renderStudentLoanDetail(selectedAge, targetContainer = null) {
-            const data = getDisplayData();
+            const data = currentData;
             if (!data.length) return;
 
             const row = data.find(d => d.age === selectedAge);
             const container = targetContainer || document.getElementById('student-loan-detail');
             if (!container) return;
-            const deflator = getCumulativeInflation(row?.year || 2026);
 
             if (!row) {
                 container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No data for this age</div>';
@@ -1674,7 +1673,7 @@
             const INTEREST_UPPER_THRESHOLDS = {
                 2020: 47835, 2021: 49130, 2022: 49130, 2023: 49585,
                 2024: 49585, 2025: 51245, 2026: 52885,
-                // Budget 2025: interest rate thresholds frozen 2027-2030 (OBR EFO Nov 2025, section 3.22)
+                // Budget 2025: upper threshold frozen for 2027-2029 (OBR EFO Nov 2025, section 3.22)
                 2027: 52885, 2028: 52885, 2029: 52885
             };
             const getCumulativeRpi = (baseYear, targetYear) => {
@@ -1699,7 +1698,7 @@
                     lower = INTEREST_LOWER_THRESHOLDS[lastKnownYear] * getCumulativeRpi(lastKnownYear, y);
                 }
 
-                // Upper threshold: use explicit values, RPI uprate beyond 2026
+                // Upper threshold: use explicit values, RPI uprate beyond 2029
                 let upper;
                 const upperKnownYears = Object.keys(INTEREST_UPPER_THRESHOLDS).map(Number).sort((a,b) => a-b);
                 if (INTEREST_UPPER_THRESHOLDS[y] !== undefined) {
@@ -1798,7 +1797,7 @@
                     ${tableHtml}
 
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Repayment = 9% × (income − threshold). Interest is income-contingent: RPI only below £${d3.format(',.0f')(interestLowerThreshold)}, tapered to RPI+3% at £${d3.format(',.0f')(interestUpperThreshold)}. Pre-AB, threshold rises with RPI. Post-AB, threshold frozen at £27,295 until 2030.
+                        <strong>How it works:</strong> Repayment = 9% × (income − threshold). Interest is income-contingent: RPI only below £${d3.format(',.0f')(interestLowerThreshold)}, tapered to RPI+3% at £${d3.format(',.0f')(interestUpperThreshold)}. Pre-AB, the repayment threshold rises with RPI. Post-AB, it stays at £27,295 until 2030. Higher repayments pay down debt faster and reduce disposable income.
                     </div>
                 </div>
             `;
