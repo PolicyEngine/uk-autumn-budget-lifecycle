@@ -1,5 +1,8 @@
 """FastAPI backend for lifetime tax model."""
 
+from datetime import date
+from typing import NamedTuple
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -45,54 +48,64 @@ NI_MAIN_RATE = 0.08
 NI_HIGHER_RATE = 0.02
 EMPLOYER_NI_RATE = 0.15  # From April 2025
 
-STUDENT_LOAN_THRESHOLD_PLAN2 = 27_295
 STUDENT_LOAN_RATE = 0.09
 STUDENT_LOAN_FORGIVENESS_YEARS = 30
+STUDENT_LOAN_INTEREST_ADDITIONAL_RATE = 0.03
 
-# Plan 2 interest rate parameters (income-contingent)
-# Sources: PolicyEngine UK PR #1418 and Student Loans Company announcements
-# https://github.com/PolicyEngine/policyengine-uk/pull/1418
-# https://www.gov.uk/government/news/student-loans-interest-and-repayment-threshold-announcement-for-plan-2-and-plan-3-loans
-#
-# Interest rate varies by income:
-# - Below lower threshold: RPI only
-# - Above upper threshold: RPI + 3%
-# - Between thresholds: Tapered rate = RPI + 3% × (income - lower) / (upper - lower)
-#
-# Lower threshold equals the repayment threshold (per policyengine-uk documentation)
-# Upper threshold is announced separately and historically tracks RPI when not frozen
-# Note: Dates are September (academic year) - we use calendar year as approximation
-#
-# Budget 2025 freezes both thresholds for 2027–2029. We assume RPI uprating from 2030.
-STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS = {
-    # From policyengine-uk (September dates, using calendar year as key)
-    2020: 26_575,  # 2020-09-01
-    2021: 27_295,  # 2021-09-01
-    2022: 27_295,  # 2022-09-01 (frozen)
-    2023: 27_660,  # 2023-09-01
-    2024: 27_660,  # 2024-09-01 (frozen)
-    2025: 28_470,  # 2025-09-01
-    2026: 29_385,  # 2026-09-01 (GOV.UK announcement)
-    # Budget 2025: lower interest threshold frozen for 2027-2029
-    2027: 29_385,  # Frozen (Budget 2025)
-    2028: 29_385,  # Frozen (Budget 2025)
-    2029: 29_385,  # Frozen (Budget 2025)
+# Domestic Plan 2 (repayment/lower interest threshold, upper interest threshold).
+# The key is the starting year of the tax year. Reg. 21AB links the lower
+# interest threshold to repayment. S.I. 2026/1175 freezes both in the reform.
+PLAN2_THRESHOLDS = {
+    2020: (26_575, 47_835),  # From 6 April 2020 (DfE announcement)
+    2021: (27_295, 49_130),  # From 6 April 2021 (DfE announcement)
+    2022: (27_295, 49_130),  # From 6 April 2022 (S.I. 2022/301)
+    2023: (27_295, 49_130),  # From 6 April 2023 (S.I. 2022/1335)
+    2024: (27_295, 49_130),  # From 6 April 2024 (S.I. 2022/1335)
+    2025: (28_470, 51_245),  # From 6 April 2025 (DfE terms)
+    2026: (29_385, 52_885),  # From 6 April 2026 (DfE announcement)
 }
-STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS = {
-    # From policyengine-uk (September dates, using calendar year as key)
-    2020: 47_835,  # 2020-09-01
-    2021: 49_130,  # 2021-09-01
-    2022: 49_130,  # 2022-09-01 (frozen)
-    2023: 49_585,  # 2023-09-01
-    2024: 49_585,  # 2024-09-01 (frozen)
-    2025: 51_245,  # 2025-09-01
-    2026: 52_885,  # 2026-09-01 (GOV.UK announcement)
-    # Budget 2025: upper interest threshold frozen for 2027-2029 (OBR EFO Nov 2025, section 3.22)
-    2027: 52_885,  # Frozen (Budget 2025)
-    2028: 52_885,  # Frozen (Budget 2025)
-    2029: 52_885,  # Frozen (Budget 2025)
+PLAN2_LAST_FROZEN_YEAR = 2029
+
+# Twelve-month RPI changes to March, in basis points. These are also the
+# announced base rates from September of each outturn year.
+# See the SLC Plan 2 guidance and its published RPI-at-March statistics.
+# https://www.gov.uk/guidance/how-interest-is-calculated-plan-2
+PLAN2_MARCH_RPI_OUTTURNS = {
+    2019: 240, 2020: 260, 2021: 150, 2022: 900, 2023: 1350,
+    2024: 430, 2025: 320, 2026: 410,
 }
-STUDENT_LOAN_INTEREST_ADDITIONAL_RATE = 0.03  # Maximum additional rate above RPI
+# One-decimal March RPI estimates implied by the DfE equality impact
+# assessment's rounded threshold projections (March 2026 OBR EFO, table
+# 1.7). They reproduce the lower thresholds in table 4 and both published
+# upper threshold comparators.
+# https://www.legislation.gov.uk/uksi/2026/1175/pdfs/uksiod_20261175_en_001.pdf
+PLAN2_MARCH_RPI_FORECAST = {
+    2027: 290, 2028: 270, 2029: 280, 2030: 290, 2031: 220, 2032: 220,
+}
+# Beyond the DfE projections, use OBR's long-run RPI assumption (Box 2.3).
+# https://obr.uk/efo/economic-and-fiscal-outlook-october-2024/
+PLAN2_MARCH_RPI_LONG_TERM = 240
+
+# Total rate caps, with exclusive end dates. Historical market-rate caps
+# come from SLC guidance. The 2026–27 cap is set by S.I. 2026/743, reg. 3.
+PLAN2_INTEREST_CAPS = (
+    (date(2021, 7, 1), date(2021, 9, 1), 0.053),
+    (date(2021, 9, 1), date(2021, 10, 1), 0.042),
+    (date(2021, 10, 1), date(2022, 1, 1), 0.041),
+    (date(2022, 1, 1), date(2022, 3, 1), 0.044),
+    (date(2022, 9, 1), date(2022, 12, 1), 0.063),
+    (date(2022, 12, 1), date(2023, 3, 1), 0.065),
+    (date(2023, 3, 1), date(2023, 6, 1), 0.069),
+    (date(2023, 6, 1), date(2023, 9, 1), 0.071),
+    (date(2023, 9, 1), date(2023, 12, 1), 0.073),
+    (date(2023, 12, 1), date(2024, 1, 1), 0.075),
+    (date(2024, 1, 1), date(2024, 3, 1), 0.076),
+    (date(2024, 3, 1), date(2024, 4, 1), 0.077),
+    (date(2024, 4, 1), date(2024, 6, 1), 0.078),
+    (date(2024, 6, 1), date(2024, 8, 1), 0.079),
+    (date(2024, 8, 1), date(2024, 9, 1), 0.080),
+    (date(2026, 9, 1), date(2027, 9, 1), 0.060),
+)
 
 # Fuel duty rates (£ per litre) - calendar year averages
 # Source: PolicyEngine-UK implementation and fuel-duty-freeze-2025 report
@@ -368,119 +381,78 @@ def calculate_ni(gross_income: float) -> float:
     return ni
 
 
-def get_student_loan_interest_thresholds(year: int) -> tuple[float, float]:
-    """Get the interest rate thresholds for a given year.
+def get_plan2_march_rpi(year: int) -> int:
+    if year in PLAN2_MARCH_RPI_OUTTURNS:
+        return PLAN2_MARCH_RPI_OUTTURNS[year]
+    return PLAN2_MARCH_RPI_FORECAST.get(year, PLAN2_MARCH_RPI_LONG_TERM)
 
-    Both thresholds are frozen for 2027-2029 per Budget 2025.
-    From 2030 we assume RPI uprating from the last frozen values.
 
-    Args:
-        year: Calendar year
+def get_student_loan_interest_thresholds(year: int, *, is_reform: bool = True) -> tuple[int, int]:
+    """Get the repayment/lower and upper interest thresholds for a Plan 2 tax year.
 
-    Returns:
-        Tuple of (lower_threshold, upper_threshold)
+    Both thresholds rise annually with March RPI except during statutory freezes.
+    The reform freezes the 2026–27 thresholds until 5 April 2030.
     """
-    # Lower threshold: use explicit values where available
-    lower_known_years = sorted(STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS.keys())
-    if year in STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS:
-        lower_threshold = STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS[year]
-    elif year < min(lower_known_years):
-        lower_threshold = STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS[min(lower_known_years)]
-    else:
-        # Beyond 2029: RPI uprate from the last frozen value
-        last_known_year = max(lower_known_years)
-        base_value = STUDENT_LOAN_INTEREST_LOWER_THRESHOLDS[last_known_year]
-        rpi_factor = get_cumulative_inflation(last_known_year, year, use_rpi=True)
-        lower_threshold = base_value * rpi_factor
-
-    # Upper threshold: use explicit values where available, RPI uprate beyond
-    upper_known_years = sorted(STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS.keys())
-    if year in STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS:
-        upper_threshold = STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS[year]
-    elif year < min(upper_known_years):
-        upper_threshold = STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS[min(upper_known_years)]
-    else:
-        # Beyond 2029: RPI uprate from the last frozen value
-        last_known_year = max(upper_known_years)
-        base_value = STUDENT_LOAN_INTEREST_UPPER_THRESHOLDS[last_known_year]
-        rpi_factor = get_cumulative_inflation(last_known_year, year, use_rpi=True)
-        upper_threshold = base_value * rpi_factor
-
-    return (lower_threshold, upper_threshold)
+    first_year, last_year = min(PLAN2_THRESHOLDS), max(PLAN2_THRESHOLDS)
+    lower, upper = PLAN2_THRESHOLDS[min(max(year, first_year), last_year)]
+    # SI 2026/1175 suspends uprating through the tax year ending 5 April 2030.
+    anchor_year = PLAN2_LAST_FROZEN_YEAR if is_reform else last_year
+    for tax_year in range(anchor_year + 1, year + 1):
+        # Reg. 8B uses the March before the previous tax year began.
+        factor = 10_000 + get_plan2_march_rpi(tax_year - 1)
+        # Reg. 21AA and Schedule 1A round up to £5 at every step.
+        # Integer arithmetic preserves exact multiples of £5.
+        lower = 5 * ((lower * factor + 49_999) // 50_000)
+        upper = 5 * ((upper * factor + 49_999) // 50_000)
+    return lower, upper
 
 
-def get_student_loan_interest_rate(gross_income: float, year: int) -> float:
-    """Calculate Plan 2 student loan interest rate based on income.
+def get_student_loan_interest_rate(
+    gross_income: float, year: int, thresholds: tuple[int, int] | None = None,
+) -> float:
+    """Day-weight the income-contingent rates over the Plan 2 tax year."""
+    lower, upper = thresholds if thresholds is not None else get_student_loan_interest_thresholds(year)
+    taper = min(1.0, max(0.0, (gross_income - lower) / (upper - lower)))
+    surcharge = STUDENT_LOAN_INTEREST_ADDITIONAL_RATE * taper
 
-    Plan 2 loans use income-contingent interest rates:
-    - Below lower threshold: RPI only (prevailing rate)
-    - Above upper threshold: RPI + 3%
-    - Between thresholds: Tapered rate = RPI + 3% × (income - lower) / (upper - lower)
+    april, september, next_april = date(year, 4, 6), date(year, 9, 1), date(year + 1, 4, 6)
+    total = 0.0
+    for start, end, march_year in ((april, september, year - 1), (september, next_april, year)):
+        rate = get_plan2_march_rpi(march_year) / 10_000 + surcharge
+        total += (end - start).days * rate
+        for cap_start, cap_end, cap in PLAN2_INTEREST_CAPS:
+            overlap = (min(end, cap_end) - max(start, cap_start)).days
+            if overlap > 0:
+                total -= overlap * max(0.0, rate - cap)
+    return total / (next_april - april).days
 
-    Thresholds are set by government announcement each year (not automatically RPI-indexed).
 
-    Args:
-        gross_income: Annual gross income
-        year: Calendar year
-
-    Returns:
-        Annual interest rate as a decimal (e.g., 0.062 for 6.2%)
-    """
-    rpi = get_rpi(year)
-    lower_threshold, upper_threshold = get_student_loan_interest_thresholds(year)
-
-    # Calculate interest rate based on income
-    if gross_income <= lower_threshold:
-        # Below lower threshold: RPI only
-        return rpi
-    elif gross_income >= upper_threshold:
-        # Above upper threshold: RPI + 3%
-        return rpi + STUDENT_LOAN_INTEREST_ADDITIONAL_RATE
-    else:
-        # Between thresholds: tapered rate
-        # Formula: RPI + 3% × (income - lower) / (upper - lower)
-        taper_fraction = (gross_income - lower_threshold) / (
-            upper_threshold - lower_threshold
-        )
-        additional_rate = STUDENT_LOAN_INTEREST_ADDITIONAL_RATE * taper_fraction
-        return rpi + additional_rate
+class StudentLoanYear(NamedTuple):
+    payment: float
+    balance: float
+    interest_rate: float | None = None
+    interest: float = 0
+    write_off: float = 0
 
 
 def calculate_student_loan(
     gross_income: float, remaining_debt: float, year: int, years_since_graduation: int,
-    threshold: float = None
-) -> tuple[float, float]:
-    """Calculate student loan repayment and new debt balance.
-
-    Args:
-        gross_income: Annual gross income
-        remaining_debt: Debt balance at start of year
-        year: Calendar year
-        years_since_graduation: Years since graduation (for 30-year forgiveness)
-        threshold: Repayment threshold (defaults to STUDENT_LOAN_THRESHOLD_PLAN2)
-
-    Returns:
-        Tuple of (repayment amount, new debt balance after interest)
-    """
-    # Debt forgiven after 30 years
-    if years_since_graduation >= STUDENT_LOAN_FORGIVENESS_YEARS:
-        return 0, 0
+    thresholds: tuple[int, int] | None = None,
+) -> StudentLoanYear:
+    """Apply annual repayment, interest and any write-off to an opening balance."""
     if remaining_debt <= 0:
-        return 0, 0
-    if threshold is None:
-        threshold = STUDENT_LOAN_THRESHOLD_PLAN2
+        return StudentLoanYear(0, 0)
+    if years_since_graduation >= STUDENT_LOAN_FORGIVENESS_YEARS:
+        return StudentLoanYear(0, 0, write_off=remaining_debt)
 
-    # Calculate income-contingent interest rate
-    interest_rate = get_student_loan_interest_rate(gross_income, year)
-
-    if gross_income <= threshold:
-        new_debt = remaining_debt * (1 + interest_rate)
-        return 0, new_debt
-    repayment = (gross_income - threshold) * STUDENT_LOAN_RATE
-    repayment = min(repayment, remaining_debt)
-    remaining_after_payment = remaining_debt - repayment
-    new_debt = remaining_after_payment * (1 + interest_rate)
-    return repayment, max(0, new_debt)
+    if thresholds is None:
+        thresholds = get_student_loan_interest_thresholds(year)
+    lower, _ = thresholds
+    payment = min(max(0, gross_income - lower) * STUDENT_LOAN_RATE, remaining_debt)
+    interest_rate = get_student_loan_interest_rate(gross_income, year, thresholds)
+    principal = remaining_debt - payment
+    interest = principal * interest_rate
+    return StudentLoanYear(payment, principal + interest, interest_rate, interest)
 
 
 def get_fuel_duty_rate(year: int, is_reform: bool) -> float:
@@ -659,21 +631,23 @@ def calculate_scenario(
     current_year: int,
     years_since_graduation: int,
     remaining_debt: float,
-    freeze_end_year: int,
+    *,
+    is_reform: bool,
 ) -> dict:
     """Calculate all tax/benefit values for a single policy scenario.
 
     Args:
         gross_income: Annual gross income
-        current_year: Calendar year
+        current_year: Calendar year and starting year of the Plan 2 tax year
         years_since_graduation: Years since graduation
         remaining_debt: Student loan debt at start of year
-        freeze_end_year: Year when threshold freeze ends (2028 for baseline, 2031 for reform)
+        is_reform: Whether to apply the Autumn Budget reforms
 
     Returns:
         Dict with all calculated values for this scenario
     """
     # Calculate income tax thresholds
+    freeze_end_year = 2031 if is_reform else 2028
     if current_year < 2028:
         # Before any freeze would have ended
         pa = PERSONAL_ALLOWANCE
@@ -714,21 +688,9 @@ def calculate_scenario(
     if taxable > 0:
         income_tax += taxable * ADDITIONAL_RATE
 
-    # Student loan threshold: frozen until 2027, then RPI uprating resumes
-    # For baseline: freeze ends 2027 (RPI uprating from then)
-    # For reform: additional freeze to 2030, then RPI uprating
-    sl_freeze_end = 2027 if freeze_end_year == 2028 else 2030
-    if current_year < 2027:
-        sl_threshold = STUDENT_LOAN_THRESHOLD_PLAN2
-    elif current_year < sl_freeze_end:
-        # Still frozen
-        sl_threshold = STUDENT_LOAN_THRESHOLD_PLAN2
-    else:
-        sl_threshold = STUDENT_LOAN_THRESHOLD_PLAN2 * get_cumulative_inflation(sl_freeze_end, current_year, use_rpi=True)
-
-    # Calculate student loan payment and new debt
-    sl_payment, new_debt = calculate_student_loan(
-        gross_income, remaining_debt, current_year, years_since_graduation, sl_threshold
+    thresholds = get_student_loan_interest_thresholds(current_year, is_reform=is_reform)
+    loan = calculate_student_loan(
+        gross_income, remaining_debt, current_year, years_since_graduation, thresholds
     )
 
     return {
@@ -738,9 +700,14 @@ def calculate_scenario(
         "additional_threshold": additional_threshold,
         "effective_pa": effective_pa,
         "income_tax": income_tax,
-        "sl_threshold": sl_threshold,
-        "sl_payment": sl_payment,
-        "sl_debt": new_debt,
+        "sl_threshold": thresholds[0],
+        "sl_upper_threshold": thresholds[1],
+        "sl_payment": loan.payment,
+        "sl_opening_debt": max(0, remaining_debt),
+        "sl_debt": loan.balance,
+        "sl_interest_rate": loan.interest_rate,
+        "sl_interest": loan.interest,
+        "sl_write_off": loan.write_off,
     }
 
 
@@ -791,8 +758,8 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             gross_income = employment_income
 
         # Calculate both scenarios using the unified function
-        baseline = calculate_scenario(gross_income, current_year, years_since_graduation, baseline_debt, freeze_end_year=2028)
-        reform = calculate_scenario(gross_income, current_year, years_since_graduation, reform_debt, freeze_end_year=2031)
+        baseline = calculate_scenario(gross_income, current_year, years_since_graduation, baseline_debt, is_reform=False)
+        reform = calculate_scenario(gross_income, current_year, years_since_graduation, reform_debt, is_reform=True)
 
         # Update debt trackers
         baseline_debt = baseline["sl_debt"]
@@ -822,11 +789,8 @@ def run_model(inputs: ModelInputs) -> list[dict]:
         # Threshold freeze impact: difference in income tax between scenarios
         impact_threshold_freeze = round(baseline["income_tax"] - reform["income_tax"]) if current_year >= 2028 else 0
 
-        # Student loan impact: difference in repayments
-        if current_year >= 2027 and (baseline_debt > 0 or reform_debt > 0):
-            impact_sl_freeze = baseline["sl_payment"] - reform["sl_payment"]
-        else:
-            impact_sl_freeze = 0
+        # The last repayment can differ even when both loans are now closed.
+        impact_sl_freeze = baseline["sl_payment"] - reform["sl_payment"]
 
         # Unearned income tax increase (using uprated values)
         unearned_tax_increased = calculate_unearned_income_tax(
@@ -891,12 +855,12 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             "reform_taper_threshold": round(reform["taper_threshold"]),
             "reform_additional_threshold": round(reform["additional_threshold"]),
             # Student loan details for both scenarios
-            "baseline_sl_debt": round(baseline["sl_debt"]),
-            "reform_sl_debt": round(reform_debt),
-            "baseline_sl_payment": round(baseline["sl_payment"]),
-            "reform_sl_payment": round(reform["sl_payment"]),
-            "baseline_sl_threshold": round(baseline["sl_threshold"]),
-            "reform_sl_threshold": round(reform["sl_threshold"]),
+            **{
+                f"{scenario}_{key}": value if key == "sl_interest_rate" else round(value)
+                for scenario, amounts in (("baseline", baseline), ("reform", reform))
+                for key, value in amounts.items()
+                if key.startswith("sl_")
+            },
         })
 
     return results

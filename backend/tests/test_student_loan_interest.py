@@ -1,17 +1,10 @@
-"""Tests for student loan income-contingent interest rates.
-
-Plan 2 loans use income-contingent interest rates:
-- Below lower threshold (£28,470 in 2025): RPI only (prevailing rate)
-- Above upper threshold (£51,245 in 2025): RPI + 3%
-- Between thresholds: Tapered rate = RPI + 3% × (income - lower) / (upper - lower)
-
-Source: Student Loans Company and policyengine-uk PR #1418
-https://github.com/PolicyEngine/policyengine-uk/pull/1418
-"""
+"""Source-derived tests for the domestic Plan 2 tax-year model."""
 
 import pytest
 import sys
 from pathlib import Path
+
+from fastapi.testclient import TestClient
 
 # Add backend to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -20,10 +13,22 @@ from main import (
     get_student_loan_interest_rate,
     get_student_loan_interest_thresholds,
     calculate_student_loan,
-    get_cumulative_inflation,
-    get_rpi,
+    app,
+    PLAN2_MARCH_RPI_FORECAST,
     STUDENT_LOAN_INTEREST_ADDITIONAL_RATE,
 )
+
+
+# SLC guidance: 4.3% from September 2024, 3.2% from September 2025.
+RPI_2025 = (148 * 0.043 + 217 * 0.032) / 365
+# These caps were below the 2023–24 RPI base for their full periods.
+CAPPED_2023_INTEREST = (
+    56 * 0.069 + 92 * 0.071 + 91 * 0.073 + 31 * 0.075 + 60 * 0.076 + 31 * 0.077 + 5 * 0.078
+)
+# In Apr–Aug 2024 the market caps were below RPI, so even low earners paid them.
+CAPPED_2024_INTEREST = 56 * 0.078 + 61 * 0.079 + 31 * 0.080
+LOW_RATE_2024 = (CAPPED_2024_INTEREST + 217 * 0.043) / 365
+HIGH_RATE_2024 = (CAPPED_2024_INTEREST + 217 * 0.073) / 365
 
 
 class TestInterestRateParameters:
@@ -31,10 +36,19 @@ class TestInterestRateParameters:
 
     @pytest.mark.parametrize(
         "year,lower,upper",
-        [(2024, 27_660, 49_585), (2025, 28_470, 51_245), (2026, 29_385, 52_885)],
+        [
+            (2020, 26_575, 47_835),  # DfE 2019 announcement, from April 2020
+            (2021, 27_295, 49_130),  # DfE 2020 announcement, from April 2021
+            (2022, 27_295, 49_130),  # S.I. 2022/301, regs. 3–4
+            (2023, 27_295, 49_130),  # S.I. 2022/1335, regs. 26 and 65
+            (2024, 27_295, 49_130),
+            (2025, 28_470, 51_245),  # DfE terms and conditions, 2025–26
+            (2026, 29_385, 52_885),  # DfE April 2026 threshold announcement
+        ],
     )
     def test_announced_thresholds(self, year, lower, upper):
         assert get_student_loan_interest_thresholds(year) == (lower, upper)
+        assert get_student_loan_interest_thresholds(year, is_reform=False) == (lower, upper)
 
     def test_additional_rate(self):
         """Maximum additional rate above RPI."""
@@ -46,21 +60,21 @@ class TestInterestRateBelowLowerThreshold:
 
     def test_zero_income_2025(self):
         """Zero income should get RPI-only interest rate."""
-        expected_rpi = get_rpi(2025)  # 4.16% for 2025
+        expected_rpi = RPI_2025
         rate = get_student_loan_interest_rate(0, 2025)
         assert rate == pytest.approx(expected_rpi, abs=0.0001)
 
     def test_income_at_lower_threshold_2025(self):
         """Income exactly at lower threshold should get RPI-only rate."""
-        expected_rpi = get_rpi(2025)
+        expected_rpi = RPI_2025
         lower_threshold_2025, _ = get_student_loan_interest_thresholds(2025)
 
         rate = get_student_loan_interest_rate(lower_threshold_2025, 2025)
         assert rate == pytest.approx(expected_rpi, abs=0.0001)
 
     def test_low_income_2024(self):
-        """Low income in 2024 should get RPI-only rate."""
-        expected_rpi = get_rpi(2024)  # 3.31% for 2024
+        """Low income in 2024 receives RPI subject to the market caps."""
+        expected_rpi = LOW_RATE_2024
         rate = get_student_loan_interest_rate(20_000, 2024)
         assert rate == pytest.approx(expected_rpi, abs=0.0001)
 
@@ -70,7 +84,7 @@ class TestInterestRateAboveUpperThreshold:
 
     def test_high_income_2025(self):
         """High income should get RPI + 3%."""
-        expected_rpi = get_rpi(2025)
+        expected_rpi = RPI_2025
         expected_rate = expected_rpi + 0.03
 
         rate = get_student_loan_interest_rate(80_000, 2025)
@@ -78,7 +92,7 @@ class TestInterestRateAboveUpperThreshold:
 
     def test_income_at_upper_threshold_2025(self):
         """Income exactly at upper threshold should get RPI + 3%."""
-        expected_rpi = get_rpi(2025)
+        expected_rpi = RPI_2025
         expected_rate = expected_rpi + 0.03
 
         _, upper_threshold_2025 = get_student_loan_interest_thresholds(2025)
@@ -87,12 +101,9 @@ class TestInterestRateAboveUpperThreshold:
         assert rate == pytest.approx(expected_rate, abs=0.0001)
 
     def test_very_high_income_2024(self):
-        """Very high income should get RPI + 3%."""
-        expected_rpi = get_rpi(2024)
-        expected_rate = expected_rpi + 0.03
-
+        """High income receives RPI + 3 percentage points, subject to caps."""
         rate = get_student_loan_interest_rate(200_000, 2024)
-        assert rate == pytest.approx(expected_rate, abs=0.0001)
+        assert rate == pytest.approx(HIGH_RATE_2024)
 
 
 class TestInterestRateTaper:
@@ -103,8 +114,7 @@ class TestInterestRateTaper:
         lower, upper = get_student_loan_interest_thresholds(2024)
         midpoint = (lower + upper) / 2
 
-        expected_rpi = get_rpi(2024)
-        expected_rate = expected_rpi + 0.015  # Half of 3%
+        expected_rate = LOW_RATE_2024 + 0.015 * 217 / 365
 
         rate = get_student_loan_interest_rate(midpoint, 2024)
         assert rate == pytest.approx(expected_rate, abs=0.0001)
@@ -114,8 +124,7 @@ class TestInterestRateTaper:
         lower, upper = get_student_loan_interest_thresholds(2024)
         quarter_point = lower + (upper - lower) * 0.25
 
-        expected_rpi = get_rpi(2024)
-        expected_rate = expected_rpi + 0.0075  # Quarter of 3%
+        expected_rate = LOW_RATE_2024 + 0.0075 * 217 / 365
 
         rate = get_student_loan_interest_rate(quarter_point, 2024)
         assert rate == pytest.approx(expected_rate, abs=0.0001)
@@ -125,8 +134,7 @@ class TestInterestRateTaper:
         lower, upper = get_student_loan_interest_thresholds(2024)
         three_quarter_point = lower + (upper - lower) * 0.75
 
-        expected_rpi = get_rpi(2024)
-        expected_rate = expected_rpi + 0.0225  # Three-quarters of 3%
+        expected_rate = LOW_RATE_2024 + 0.0225 * 217 / 365
 
         rate = get_student_loan_interest_rate(three_quarter_point, 2024)
         assert rate == pytest.approx(expected_rate, abs=0.0001)
@@ -135,38 +143,50 @@ class TestInterestRateTaper:
 class TestThresholdUprating:
     """Test the Budget 2025 freeze and the return to RPI uprating."""
 
-    @pytest.mark.parametrize("year", [2027, 2028, 2029])
-    def test_budget_2025_freezes_both_thresholds(self, year):
+    @pytest.mark.parametrize(
+        "year,baseline,april_rpi,september_rpi,days",
+        [
+            (2027, (30_590, 55_055), 0.041, 0.029, 366),
+            (2028, (31_480, 56_655), 0.029, 0.027, 365),
+            (2029, (32_330, 58_185), 0.027, 0.028, 365),
+        ],
+    )
+    def test_budget_2025_freezes_both_thresholds(self, year, baseline, april_rpi, september_rpi, days):
         assert get_student_loan_interest_thresholds(year) == (29_385, 52_885)
+        assert get_student_loan_interest_thresholds(year, is_reform=False) == baseline
         midpoint_income = (29_385 + 52_885) / 2
-        assert get_student_loan_interest_rate(midpoint_income, year) == pytest.approx(
-            get_rpi(year) + 0.015
-        )
+        expected = (148 * (april_rpi + 0.015) + (days - 148) * (september_rpi + 0.015)) / days
+        assert get_student_loan_interest_rate(midpoint_income, year) == pytest.approx(expected)
 
-    def test_thresholds_uprated_2030(self):
-        """By 2030, thresholds should be higher due to RPI uprating."""
-        rpi_factor = get_cumulative_inflation(2029, 2030, use_rpi=True)
-        assert get_student_loan_interest_thresholds(2030) == pytest.approx(
-            (29_385 * rpi_factor, 52_885 * rpi_factor)
-        )
+    @pytest.mark.parametrize(
+        "year,baseline,reform",
+        [
+            (2031, (34_205, 61_550), (31_090, 55_950)),
+            (2032, (34_960, 62_905), (31_775, 57_185)),
+            (2033, (35_730, 64_290), (32_475, 58_445)),
+        ],
+    )
+    def test_dfe_projection_years(self, year, baseline, reform):
+        assert get_student_loan_interest_thresholds(year, is_reform=False) == baseline
+        assert get_student_loan_interest_thresholds(year) == reform
 
-        # Compare the taper at the same nominal income in both years.
+    def test_thresholds_uprated_2030(self, monkeypatch):
+        # DfE equality impact assessment, table 4 and "Plan 2 impacts".
+        assert get_student_loan_interest_thresholds(2030) == (30_210, 54_370)
+        assert get_student_loan_interest_thresholds(2030, is_reform=False) == (33_240, 59_815)
+        # Inject independent March forecasts. A different 2030 forecast catches
+        # taking March 2030 for the April 2030 uprating.
+        monkeypatch.setitem(PLAN2_MARCH_RPI_FORECAST, 2029, 283)
+        monkeypatch.setitem(PLAN2_MARCH_RPI_FORECAST, 2030, 200)
+        assert get_student_loan_interest_thresholds(2030) == (30_220, 54_385)
+        assert get_student_loan_interest_thresholds(2031) == (30_825, 55_475)
+
         rate_2024 = get_student_loan_interest_rate(40_000, 2024)
         rate_2030 = get_student_loan_interest_rate(40_000, 2030)
-
-        # In 2030, £40,000 should have lower additional rate than in 2024
-        # because thresholds have grown with RPI
-        rpi_2024 = get_rpi(2024)
-        rpi_2030 = get_rpi(2030)
-
-        # Rate in 2024 should be higher relative to RPI base than in 2030
-        # (due to threshold uprating)
-        additional_2024 = rate_2024 - rpi_2024
-        additional_2030 = rate_2030 - rpi_2030
-
-        # The 2030 additional rate should be lower because £40k is closer
-        # to the (now higher) lower threshold
-        assert additional_2030 < additional_2024
+        additional_2024 = rate_2024 - LOW_RATE_2024
+        additional_2030 = rate_2030 - (148 * 0.0283 + 217 * 0.02) / 365
+        # Allow for the earlier cap suppressing the taper for 148 days in 2024.
+        assert additional_2030 < additional_2024 * 365 / 217
 
 
 class TestStudentLoanWithIncomeContingentInterest:
@@ -178,35 +198,30 @@ class TestStudentLoanWithIncomeContingentInterest:
         year = 2025
 
         # Low income (below threshold) - gets RPI only
-        _, debt_low = calculate_student_loan(
+        low = calculate_student_loan(
             gross_income=20_000,
             remaining_debt=initial_debt,
             year=year,
             years_since_graduation=1,
-            threshold=27_295,  # Below repayment threshold
         )
 
         # High income - gets RPI + 3%
-        _, debt_high = calculate_student_loan(
+        high = calculate_student_loan(
             gross_income=80_000,
             remaining_debt=initial_debt,
             year=year,
             years_since_graduation=1,
-            threshold=27_295,
         )
 
-        # Low income should have lower debt growth (less interest)
-        # Note: High income also makes repayments, so we compare interest rates used
-        expected_rpi = get_rpi(2025)
-        expected_low_rate = expected_rpi  # RPI only
-        expected_high_rate = expected_rpi + 0.03  # RPI + 3%
-
-        # Check rates are correctly applied
-        low_rate = get_student_loan_interest_rate(20_000, 2025)
-        high_rate = get_student_loan_interest_rate(80_000, 2025)
-
-        assert low_rate == pytest.approx(expected_low_rate, abs=0.0001)
-        assert high_rate == pytest.approx(expected_high_rate, abs=0.0001)
+        assert low.payment == 0
+        assert high.payment == pytest.approx(4_637.70)
+        assert low.interest_rate == pytest.approx(RPI_2025)
+        assert high.interest_rate == pytest.approx(RPI_2025 + 0.03)
+        assert low.interest == pytest.approx(50_000 * RPI_2025)
+        assert high.interest == pytest.approx(45_362.30 * (RPI_2025 + 0.03))
+        assert low.interest < high.interest
+        assert low.balance == pytest.approx(50_000 + low.interest)
+        assert high.balance == pytest.approx(45_362.30 + high.interest)
 
     def test_medium_income_tapered_rate(self):
         """Medium income should get tapered rate between thresholds."""
@@ -216,7 +231,7 @@ class TestStudentLoanWithIncomeContingentInterest:
         midpoint_income = (lower + upper) / 2
 
         rate = get_student_loan_interest_rate(midpoint_income, 2025)
-        expected_rpi = get_rpi(2025)
+        expected_rpi = RPI_2025
         expected_rate = expected_rpi + 0.015  # Half of 3%
 
         assert rate == pytest.approx(expected_rate, abs=0.0001)
@@ -229,8 +244,7 @@ class TestComparisonWithOldBehavior:
         """Document that old implementation used fixed RPI+3% for everyone."""
         # The old implementation did: min(rpi + 0.03, 0.071)
         # This was applied regardless of income
-        rpi_2025 = get_rpi(2025)
-        old_rate = min(rpi_2025 + 0.03, 0.071)
+        old_rate = min(0.0416 + 0.03, 0.071)
 
         # New implementation gives different rates based on income
         low_income_rate = get_student_loan_interest_rate(20_000, 2025)
@@ -239,13 +253,14 @@ class TestComparisonWithOldBehavior:
         # Low income should now get LESS than old rate (RPI only vs RPI+3%)
         assert low_income_rate < old_rate
 
-        # High income should still get the same as old rate
-        assert high_income_rate == pytest.approx(old_rate, abs=0.001)
+        # The high earner receives the full 3 points on the announced base.
+        assert low_income_rate < high_income_rate < old_rate
+        assert high_income_rate == pytest.approx(RPI_2025 + 0.03)
 
     def test_benefit_for_low_income_borrowers(self):
         """Low income borrowers benefit from income-contingent rates."""
         # This is the policy intent: lower earners pay less interest
-        rpi = get_rpi(2025)
+        rpi = RPI_2025
         low_rate = get_student_loan_interest_rate(20_000, 2025)
         high_rate = get_student_loan_interest_rate(80_000, 2025)
 
@@ -257,3 +272,84 @@ class TestComparisonWithOldBehavior:
 
         # Difference should be the full 3% additional rate
         assert (high_rate - low_rate) == pytest.approx(0.03, abs=0.0001)
+
+
+@pytest.mark.parametrize(
+    "year,low,high",
+    [
+        (2020, 148 * 0.024 + 217 * 0.026, 148 * 0.054 + 217 * 0.056),
+        (2021, 148 * 0.026 + 217 * 0.015,
+         86 * 0.056 + 62 * 0.053 + 30 * 0.042 + 92 * 0.041 + 59 * 0.044 + 36 * 0.045),
+        (2022, 148 * 0.015 + 91 * 0.063 + 90 * 0.065 + 36 * 0.069,
+         148 * 0.045 + 91 * 0.063 + 90 * 0.065 + 36 * 0.069),
+        (2023, CAPPED_2023_INTEREST, CAPPED_2023_INTEREST),
+        (2026, 148 * 0.032 + 217 * 0.041, 148 * 0.062 + 217 * 0.060),
+        (2027, 148 * 0.041 + 218 * 0.029, 148 * 0.060 + 218 * 0.059),
+    ],
+)
+def test_tax_year_rate_endpoints(year, low, high):
+    # SLC historical caps, DfE August 2025/2026 announcements and S.I. 2026/743.
+    days = 366 if year in (2023, 2027) else 365
+    assert get_student_loan_interest_rate(0, year) == pytest.approx(low / days)
+    assert get_student_loan_interest_rate(100_000, year) == pytest.approx(high / days)
+
+
+def test_2026_total_cap_applies_inside_taper():
+    # SLC's £45,000 example exceeds 6% on the September base, but not in April.
+    april = 0.032 + 0.03 * (45_000 - 29_385) / (52_885 - 29_385)
+    expected = (148 * april + 217 * 0.06) / 365
+    assert get_student_loan_interest_rate(45_000, 2026) == pytest.approx(expected)
+
+
+def calculate_api(**inputs):
+    response = TestClient(app).post("/calculate", json=inputs)
+    assert response.status_code == 200
+    return {row["year"]: row for row in response.json()["data"]}
+
+
+def test_api_scenario_thresholds_payments_and_interest():
+    salary = 40_000 / (1.10 * 1.01**2)
+    row = calculate_api(current_age=22, current_salary=salary)[2027]
+    assert row["gross_income"] == 40_000
+    base_rate = (148 * 0.041 + 218 * 0.029) / 366
+    excess_2026 = salary * 1.05 * 1.01 - 29_385
+    rate_2026 = (148 * 0.032 + 217 * 0.041) / 365 + 0.03 * excess_2026 / 23_500
+    opening = (50_000 - excess_2026 * 0.09) * (1 + rate_2026)
+    for scenario, lower, upper in (("baseline", 30_590, 55_055), ("reform", 29_385, 52_885)):
+        payment = (40_000 - lower) * 0.09
+        rate = base_rate + 0.03 * (40_000 - lower) / (upper - lower)
+        interest = (opening - payment) * rate
+        assert row[f"{scenario}_sl_threshold"] == lower
+        assert row[f"{scenario}_sl_upper_threshold"] == upper
+        assert row[f"{scenario}_sl_payment"] == round(payment)
+        assert row[f"{scenario}_sl_interest_rate"] == pytest.approx(rate)
+        assert row[f"{scenario}_sl_interest"] == round(interest)
+        assert row[f"{scenario}_sl_debt"] == round(opening - payment + interest)
+    assert row["impact_sl_threshold_freeze"] == -108
+
+
+def test_api_no_repayment_below_2026_threshold():
+    row = calculate_api(current_age=22, current_salary=28_350 / (1.05 * 1.01))[2026]
+    assert row["gross_income"] == 28_350
+    assert row["baseline_sl_payment"] == row["reform_sl_payment"] == 0
+
+
+def test_api_includes_final_repayment_in_impact():
+    rows = calculate_api(current_age=22, current_salary=25_000, student_loan_debt=5_000)
+    row = next(row for row in rows.values()
+               if row["baseline_sl_debt"] == row["reform_sl_debt"] == 0)
+    assert row["baseline_sl_payment"] > 0
+    assert row["reform_sl_payment"] == 0
+    assert row["impact_sl_threshold_freeze"] == row["baseline_sl_payment"]
+    assert row["baseline_sl_interest"] == row["reform_sl_interest"] == 0
+
+
+def test_api_reports_write_off_separately_from_interest():
+    rows = calculate_api()
+    row = rows[2047]
+    for scenario in ("baseline", "reform"):
+        debt = rows[2046][f"{scenario}_sl_debt"]
+        assert debt > 0
+        assert row[f"{scenario}_sl_opening_debt"] == row[f"{scenario}_sl_write_off"] == debt
+        assert row[f"{scenario}_sl_interest"] == row[f"{scenario}_sl_payment"] == row[f"{scenario}_sl_debt"] == 0
+        assert row[f"{scenario}_sl_interest_rate"] is None
