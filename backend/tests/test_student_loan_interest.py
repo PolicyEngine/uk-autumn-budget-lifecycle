@@ -202,7 +202,7 @@ class TestStudentLoanWithIncomeContingentInterest:
             gross_income=20_000,
             remaining_debt=initial_debt,
             year=year,
-            years_since_graduation=1,
+            repayment_due_year=2025,
         )
 
         # High income - gets RPI + 3%
@@ -210,7 +210,7 @@ class TestStudentLoanWithIncomeContingentInterest:
             gross_income=80_000,
             remaining_debt=initial_debt,
             year=year,
-            years_since_graduation=1,
+            repayment_due_year=2025,
         )
 
         assert low.payment == 0
@@ -346,10 +346,48 @@ def test_api_includes_final_repayment_in_impact():
 
 def test_api_reports_write_off_separately_from_interest():
     rows = calculate_api()
-    row = rows[2047]
-    for scenario in ("baseline", "reform"):
-        debt = rows[2046][f"{scenario}_sl_debt"]
+    # Default graduation is in 2017. The first repayment is due in April 2018.
+    final_repayment = rows[2047]
+    row = rows[2048]
+    for scenario, payment in (("baseline", 2_631), ("reform", 3_039)):
+        assert final_repayment[f"{scenario}_sl_payment"] == payment
+        assert final_repayment[f"{scenario}_sl_write_off"] == 0
+        debt = final_repayment[f"{scenario}_sl_debt"]
         assert debt > 0
         assert row[f"{scenario}_sl_opening_debt"] == row[f"{scenario}_sl_write_off"] == debt
         assert row[f"{scenario}_sl_interest"] == row[f"{scenario}_sl_payment"] == row[f"{scenario}_sl_debt"] == 0
         assert row[f"{scenario}_sl_interest_rate"] is None
+
+
+def test_api_waits_until_april_after_full_time_course_ends():
+    rows = calculate_api(current_age=18, current_salary=50_000)
+    # An 18-year-old in 2025 finishes in 2029 under the model's assumptions.
+    assert rows[2026]["age"] == 19
+    assert rows[2026]["gross_income"] > rows[2026]["reform_sl_threshold"]
+    for year in range(2026, 2030):
+        assert rows[year]["baseline_sl_payment"] == rows[year]["reform_sl_payment"] == 0
+        assert rows[year]["sl_repayment_due_year"] == 2030
+
+    rate = (148 * 0.062 + 217 * 0.06) / 365
+    assert rows[2026]["baseline_sl_interest_rate"] == pytest.approx(rate)
+    assert rows[2026]["reform_sl_interest_rate"] == pytest.approx(rate)
+    assert rows[2026]["reform_sl_interest"] == round(50_000 * rate)
+
+    high_earner = calculate_api(current_age=18, current_salary=100_000)
+    assert high_earner[2029]["gross_income"] > high_earner[2029]["reform_sl_threshold"]
+    assert high_earner[2029]["reform_sl_payment"] == 0
+    assert high_earner[2030]["reform_sl_payment"] > 0
+
+
+def test_api_uses_earliest_plan2_repayment_year_for_write_off():
+    rows = calculate_api(current_age=40, current_salary=1)
+    assert rows[2045]["reform_sl_debt"] > 0
+    assert rows[2046]["sl_repayment_due_year"] == 2016
+    assert rows[2046]["reform_sl_write_off"] == rows[2045]["reform_sl_debt"]
+    assert rows[2046]["reform_sl_debt"] == 0
+
+
+def test_2034_plan2_long_run():
+    assert get_student_loan_interest_thresholds(2034) == (33_255, 59_850)
+    assert get_student_loan_interest_thresholds(2034, is_reform=False) == (36_590, 65_835)
+    assert get_student_loan_interest_rate(0, 2034) == pytest.approx(0.024)

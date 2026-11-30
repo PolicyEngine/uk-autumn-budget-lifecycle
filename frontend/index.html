@@ -542,7 +542,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Initial debt at graduation. Evolves based on interest and repayments.">Student loan debt</label>
+                    <label for="student_loan_debt" title="Enter the outstanding Plan 2 balance at the start of the 2026–27 simulation.">Opening student loan balance</label>
                     <div class="slider-container">
                         <input type="range" id="student_loan_debt" value="45000" min="0" max="100000" step="5000">
                         <span class="slider-value" id="student_loan_debt_value">£45,000</span>
@@ -635,11 +635,11 @@
 
             <h3>Policy reforms modelled</h3>
             <ul>
-                <li><strong>Rail fare freeze</strong> — One-year freeze on rail fares in 2026, saving commuters the RPI increase they would otherwise have paid.</li>
-                <li><strong>Fuel duty reform</strong> — The 5p cut extended to August 2026, then phased increases: +1p from September 2026, +2p from December 2026, +2p from March 2027. Compared to unfrozen baseline of 58p/litre.</li>
-                <li><strong>Income tax threshold freeze</strong> — Extension of the freeze on personal allowance (£12,570) and basic rate threshold (£50,270) until 2030, rather than uprating with CPI from 2028.</li>
-                <li><strong>Unearned income tax increase</strong> — 5% increase in tax on dividends, savings interest, and property income above allowances.</li>
-                <li><strong>Salary sacrifice cap</strong> — £2,000 annual cap on salary sacrifice for pensions, with employee (8%) and employer (15%) NICs charged on contributions above this.</li>
+                <li><strong>Rail fare freeze</strong> — One-year freeze on regulated rail fares in England from March 2026.</li>
+                <li><strong>Fuel duty reform</strong> — Budget 2025 extended the 5p cut through August 2026, then planned to reverse it in stages and resume RPI uprating from April 2027.</li>
+                <li><strong>Income tax threshold freeze</strong> — The personal allowance (£12,570) and higher-rate threshold (£50,270) stay frozen through 5 April 2031.</li>
+                <li><strong>Unearned income tax increase</strong> — The ordinary and upper dividend rates rise by 2 percentage points from 6 April 2026. Separate changes to savings and property income tax rates start on 6 April 2027. The calculator approximates these changes by increasing its calculated unearned-income tax by 5%.</li>
+                <li><strong>Salary sacrifice cap</strong> — From 6 April 2029, pension salary sacrifice above £2,000 a year is subject to employee and employer NICs. The model uses employee rates of 8% in the main band and 2% above the upper earnings limit, and an employer rate of 15%.</li>
                 <li><strong>Student loan threshold freeze</strong> — Plan 2 repayment and interest thresholds stay at their 2026–27 levels from 6 April 2027 to 5 April 2030. RPI uprating resumes on 6 April 2030.</li>
             </ul>
 
@@ -668,10 +668,10 @@
                         <td>Median UK graduate starting salary (<a href="https://www.highfliers.co.uk/download/2024/graduate_market/GMReport24.pdf" target="_blank">High Fliers 2024</a>)</td>
                     </tr>
                     <tr>
-                        <td>Student loan debt</td>
+                        <td>Opening student loan balance</td>
                         <td>£45,000</td>
                         <td>Variable interest, subject to applicable caps, less repayments</td>
-                        <td>Typical Plan 2 debt after 3-year English degree</td>
+                        <td>Illustrative outstanding Plan 2 balance at the start of 2026–27</td>
                     </tr>
                     <tr>
                         <td>Salary sacrifice</td>
@@ -716,9 +716,11 @@
             <ul>
                 <li>Graduate starts work at age 22 with the specified starting salary in their graduation year. The model simulates from 2026 onwards (when Autumn Budget policies take effect), so a 2020 graduate would be 28 years old in 2026.</li>
                 <li>Earnings grow with age following typical career progression, plateauing at 2.2x starting salary from age 50.</li>
-                <li>CPI inflation follows <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank">OBR forecasts</a> then 2% long-term. For fuel duty, RPI follows OBR forecasts then 2.39% long-term.</li>
+                <li>CPI inflation follows <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank">OBR forecasts</a> then 2% long-term. After 2029, the model assumes 2.39% RPI for rail fares, plus a 1 percentage point fare uplift, and 2.9% annual growth in fuel duty rates.</li>
                 <li>State pension uses <a href="https://media.quilter.com/search/state-pension-just-15p-shy-of-breaching-tax-allowances-in-2026-forecasts-obr/" target="_blank">OBR projections</a> for 2024-2027 (triple lock applied), then grows at 4% annually — based on OBR's <a href="https://obr.uk/frs/fiscal-risks-and-sustainability-july-2025/" target="_blank">fiscal sustainability analysis</a> showing the triple lock averages ~0.5pp above earnings growth (2% productivity + 2% CPI target ≈ 4% earnings).</li>
-                <li><strong>Plan 2 student loan interest</strong> varies from RPI to RPI plus 3 percentage points as income rises between the thresholds. The 2026–27 tax-year thresholds are £29,385 and £52,885 in nominal pounds. The same thresholds apply during the freeze. The total rate is capped at 6% from 1 September 2026 to 31 August 2027. The model weights rates by days in each tax year and projects future March RPI using the DfE impact assessment and the OBR long-run assumption. <a href="https://www.gov.uk/guidance/how-interest-is-calculated-plan-2" target="_blank">SLC interest guidance</a> and <a href="https://www.legislation.gov.uk/uksi/2026/1175/made" target="_blank">threshold regulations</a>.</li>
+                <li><strong>Plan 2 student loan interest</strong> varies from RPI to RPI plus 3 percentage points as income rises between the thresholds. The 2026–27 tax-year thresholds are £29,385 and £52,885 in nominal pounds. The same thresholds apply during the freeze. The total rate is capped at 6% from 1 September 2026 to 31 August 2027. The model weights rates by days in each tax year. The detail panel marks projected rates and thresholds and explains their sources. <a href="https://www.gov.uk/guidance/how-interest-is-calculated-plan-2" target="_blank">SLC interest guidance</a> and <a href="https://www.legislation.gov.uk/uksi/2026/1175/made" target="_blank">threshold regulations</a>.</li>
+                <li><strong>Plan 2 repayment and write-off</strong> assume a full-time course ending after 6 April of the year the borrower turns 22. Compulsory repayments start the following 6 April, subject to the first Plan 2 repayment year of 2016–17. The model writes off any balance 30 years after the first repayment due date. <a href="https://www.gov.uk/repaying-your-student-loan/when-you-start-repaying" target="_blank">GOV.UK repayment guidance</a> and <a href="https://www.gov.uk/repaying-your-student-loan/when-your-student-loan-gets-written-off-or-cancelled" target="_blank">write-off guidance</a>.</li>
+                <li><strong>Plan 2 balance calculation</strong> starts with the balance you enter at the start of 2026–27. It deducts the full tax year's repayment before applying interest to the remaining balance, so a loan paid off that year shows zero interest. In practice, interest is calculated daily and added monthly. <a href="https://www.legislation.gov.uk/uksi/2009/470/regulation/21A" target="_blank">Repayment Regulations, regulation 21A(6)</a>.</li>
                 <li>Unearned income (dividends, savings interest, property income) grows with CPI to maintain real value.</li>
                 <li>Positive values (green) indicate the reform makes you better off; negative (red) means worse off.</li>
             </ul>
@@ -848,7 +850,7 @@
                 adjusted.student_loan_payment = row.student_loan_payment / deflator;
                 adjusted.student_loan_debt_remaining = row.student_loan_debt_remaining / deflator;
                 // Note: threshold parameters (baseline_pa, reform_pa, etc.) are NOT deflated here
-                // Modal calculations use raw nominal values and apply toRealTerms() for display
+                // Detail calculations can use raw nominal values and convert for display
                 return adjusted;
             });
         }
@@ -1597,7 +1599,7 @@
                     </div>
                     ${tableHtml}
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen until 2030-31, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
+                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen through 5 April 2031, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
                     </div>
                 </div>
             `;
@@ -1620,13 +1622,15 @@
 
             const income = row.gross_income;
             const year = row.year;
-            const yearsFromGrad = row.age - 22;
+            const thresholdProjections = [row.baseline_sl_thresholds_projected, row.reform_sl_thresholds_projected];
+            const rateProjections = [row.baseline_sl_interest_rate, row.reform_sl_interest_rate]
+                .map(rate => row.sl_interest_rate_projected && rate != null);
 
             // Use the same thresholds, capped rates and cash flows as the API.
             const allRows = [
                 { section: 'Policy parameters' },
-                { label: 'Repayment / lower interest threshold', preAB: row.baseline_sl_threshold, postAB: row.reform_sl_threshold },
-                { label: 'Upper interest threshold', preAB: row.baseline_sl_upper_threshold, postAB: row.reform_sl_upper_threshold },
+                { label: 'Repayment / lower interest threshold', preAB: row.baseline_sl_threshold, postAB: row.reform_sl_threshold, projected: thresholdProjections },
+                { label: 'Upper interest threshold', preAB: row.baseline_sl_upper_threshold, postAB: row.reform_sl_upper_threshold, projected: thresholdProjections },
                 { section: 'Repayment calculation' },
                 { label: 'Income above threshold', preAB: Math.max(0, income - row.baseline_sl_threshold), postAB: Math.max(0, income - row.reform_sl_threshold) },
                 { label: 'Annual repayment (9%)', preAB: row.baseline_sl_payment, postAB: row.reform_sl_payment, highlight: true },
@@ -1634,20 +1638,21 @@
                 { label: 'Debt at start of year', preAB: row.baseline_sl_opening_debt, postAB: row.reform_sl_opening_debt },
                 { label: '− Repayment', preAB: row.baseline_sl_payment, postAB: row.reform_sl_payment },
                 { label: '= After repayment', preAB: row.baseline_sl_opening_debt - row.baseline_sl_payment, postAB: row.reform_sl_opening_debt - row.reform_sl_payment },
-                { label: 'Annual interest rate', preAB: row.baseline_sl_interest_rate, postAB: row.reform_sl_interest_rate, percent: true },
+                { label: 'Annual interest rate', preAB: row.baseline_sl_interest_rate, postAB: row.reform_sl_interest_rate, percent: true, projected: rateProjections },
                 { label: '+ Accrued interest', preAB: row.baseline_sl_interest, postAB: row.reform_sl_interest },
                 { label: '− Debt written off', preAB: row.baseline_sl_write_off, postAB: row.reform_sl_write_off },
                 { label: '= Debt at end of year', preAB: row.baseline_sl_debt, postAB: row.reform_sl_debt, highlight: true },
             ];
 
+            const projectionMarker = '<sup aria-label="Projected">*</sup>';
             const formatRate = rate => rate == null ? '—' : `${(rate * 100).toFixed(2)}%`;
             let tableHtml = `
                 <table style="${tableStyle}">
                     <thead>
                         <tr>
                             <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB</th>
+                            <th style="${thStyle} width: 16.67%;">Without freeze</th>
+                            <th style="${thStyle} width: 16.67%;">With freeze</th>
                             <th style="${thStyle} width: 16.67%;">Difference</th>
                         </tr>
                     </thead>
@@ -1661,13 +1666,14 @@
                     const preAB = r.percent ? formatRate(r.preAB) : formatValue(r.preAB, year);
                     const postAB = r.percent ? formatRate(r.postAB) : formatValue(r.postAB, year);
                     const diff = r.percent ? '—' : formatDiff(toRealTerms(r.postAB - r.preAB, year));
+                    const diffProjected = !r.percent && r.projected?.some(Boolean);
                     const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
                     tableHtml += `
                         <tr style="${rowStyle}">
                             <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}</td>
-                            <td style="${tdStyle}">${preAB}</td>
-                            <td style="${tdStyle}">${postAB}</td>
-                            <td style="${tdStyle}">${diff}</td>
+                            <td style="${tdStyle}">${preAB}${r.projected?.[0] ? projectionMarker : ''}</td>
+                            <td style="${tdStyle}">${postAB}${r.projected?.[1] ? projectionMarker : ''}</td>
+                            <td style="${tdStyle}">${diff}${diffProjected ? projectionMarker : ''}</td>
                         </tr>
                     `;
                 }
@@ -1682,13 +1688,14 @@
                         <div>
                             <span style="font-weight: 600; color: #1e293b;">Tax year ${year}–${String(year + 1).slice(-2)}${termsLabel}</span>
                             <span style="color: #64748b; margin-left: 12px;">Gross income: £${d3.format(',.0f')(toRealTerms(income, year))}</span>
-                            <span style="color: #64748b; margin-left: 12px;">Years since graduation: ${yearsFromGrad}</span>
+                            ${row.sl_repayment_due_year ? `<span style="color: #64748b; margin-left: 12px;">First due to repay 6 April ${row.sl_repayment_due_year}</span>` : ''}
                         </div>
                     </div>
                     ${tableHtml}
 
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        Repayment is 9% of income above the lower threshold, up to the outstanding balance. Interest rises from RPI to RPI plus 3 percentage points between the thresholds, subject to any cap in force. The table shows the day-weighted rate for the tax year.
+                        <p>Once repayment is due, you pay 9% of income above the lower threshold, up to your outstanding balance. The model deducts the full year’s repayment before charging interest. The model uses RPI plus 3 percentage points before repayment is due, then a rate from RPI to RPI plus 3 percentage points depending on income. Both columns use day-weighted rates and the same dated caps, including the temporary 6% cap.</p>
+                        <p>* Projected. DfE Table 4 gives projected repayment thresholds through 2033–34. DfE publishes two upper-threshold projections. The model calculates the other upper thresholds and infers its March 2027–2032 RPI inputs from DfE’s rounded thresholds, which are based on Table 1.7 of OBR’s March 2026 economy forecast. From March 2033 the model assumes 2.4% RPI, first used for September 2033 interest and April 2034 thresholds. <a href="https://www.legislation.gov.uk/uksi/2026/1175/pdfs/uksiod_20261175_en_001.pdf" target="_blank">DfE equality impact assessment</a>, <a href="https://obr.uk/download/march-2026-economic-and-fiscal-outlook-detailed-forecast-tables-economy/" target="_blank">OBR March 2026 economy tables</a> and <a href="https://obr.uk/box/the-long-run-difference-between-rpi-and-cpi-inflation/" target="_blank">OBR long-run RPI</a>.</p>
                     </div>
                 </div>
             `;
@@ -1991,7 +1998,7 @@
                     ${tableHtml}
 
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Rail fares normally rise by RPI + 1% annually. In 2026, the government froze fares at 2025 levels. After 2026, fares resume rising but from the lower frozen base, so the savings persist permanently.
+                        <strong>How it works:</strong> Budget 2025 froze regulated rail fares in England for one year from March 2026. The model assumes fares otherwise rise by RPI plus 1 percentage point a year and resume that growth after the freeze.
                     </div>
                 </div>
             `;
@@ -2282,14 +2289,14 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                         <div>
                             <div style="font-size: 1.1rem; font-weight: 600; color: #334155;">Unearned income tax</div>
-                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">5% increase in tax on dividends, savings, and property income</div>
+                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Modelled 5% increase in calculated tax on dividends, savings and property income</div>
                         </div>
                     </div>
 
                     ${tableHtml}
 
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> The Autumn Budget increased taxes on unearned income by 5% and froze the personal allowance. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income. ${postAB.remainingPA > 0 ? `With £${d3.format(',.0f')(grossIncome)} earned income, you have £${d3.format(',.0f')(postAB.remainingPA)} PA remaining (vs £${d3.format(',.0f')(preAB.remainingPA)} pre-AB).` : 'Your earned income uses all your PA, so all unearned income is taxable.'} After PA, savings and dividend allowances (£${preAB.SAVINGS_ALLOWANCE}/£${preAB.DIVIDEND_ALLOWANCE}) further reduce taxable amounts.
+                        <strong>How it works:</strong> The calculator approximates the Budget’s changes to dividend, savings and property income tax by increasing its calculated tax by 5%. The Budget also extended the personal allowance freeze. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income. ${postAB.remainingPA > 0 ? `With £${d3.format(',.0f')(grossIncome)} earned income, you have £${d3.format(',.0f')(postAB.remainingPA)} PA remaining (vs £${d3.format(',.0f')(preAB.remainingPA)} pre-AB).` : 'Your earned income uses all your PA, so all unearned income is taxable.'} After PA, savings and dividend allowances (£${preAB.SAVINGS_ALLOWANCE}/£${preAB.DIVIDEND_ALLOWANCE}) further reduce taxable amounts.
                     </div>
                 </div>
             `;
@@ -2342,7 +2349,7 @@
         });
 
         function showModal(age, initialTab = null) {
-            const row = currentData.find(d => d.age === age);
+            const row = getDisplayData().find(d => d.age === age);
             if (!row) return;
 
             currentModalAge = age;
@@ -2355,6 +2362,7 @@
             const year = row.year;
             const gross = row.gross_income;
             const slDebt = row.student_loan_debt_remaining;
+            const termsLabel = showRealTerms ? '2025 £' : 'nominal £';
 
             modalTitle.textContent = `Age ${age} (${year})`;
 
@@ -2367,7 +2375,7 @@
             // Build summary section
             let summaryHtml = `
                 <div class="calc-section">
-                    <div class="calc-title">Income & deductions</div>
+                    <div class="calc-title">Income & deductions (${termsLabel})</div>
                     <table class="calc-table">
                         <tr><td>Gross income</td><td>£${d3.format(',.0f')(gross)}</td></tr>
                         <tr><td>Income tax</td><td>£${d3.format(',.0f')(row.income_tax)}</td></tr>
@@ -2594,7 +2602,7 @@
                     </div>
                     ${tableHtml}
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen until 2030-31, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
+                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen through 5 April 2031, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
                     </div>
                 </div>
             `;
@@ -2765,12 +2773,12 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                         <div>
                             <div style="font-size: 1.1rem; font-weight: 600; color: #334155;">Unearned income tax</div>
-                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">5% increase in tax on dividends, savings, and property income</div>
+                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Modelled 5% increase in calculated tax on dividends, savings and property income</div>
                         </div>
                     </div>
                     ${tableHtml}
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> The Autumn Budget increased taxes on unearned income by 5% and froze the personal allowance. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income.
+                        <strong>How it works:</strong> The calculator approximates the Budget’s changes to dividend, savings and property income tax by increasing its calculated tax by 5%. The Budget also extended the personal allowance freeze. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income.
                     </div>
                 </div>
             `;
@@ -2892,7 +2900,9 @@
             realLabel.classList.toggle('active', showRealTerms);
             // Re-render everything with new terms
             renderChart(true);
-            renderActiveDetailChart();
+            if (modalOverlay.classList.contains('active')) {
+                showModal(currentModalAge);
+            }
         });
 
         // Initial load

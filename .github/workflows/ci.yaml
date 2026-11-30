@@ -27,10 +27,10 @@ jobs:
           npm install -g acorn
           # Extract script content and validate
           sed -n '/<script>/,/<\/script>/p' frontend/index.html | \
-            sed '1d;$d' > /tmp/script.js || true
-          if [ -s /tmp/script.js ]; then
-            acorn --silent /tmp/script.js && echo "JavaScript syntax valid" || echo "Note: Complex inline JS may need manual review"
-          fi
+            sed '1d;$d' > /tmp/script.js
+          test -s /tmp/script.js
+          acorn --silent --ecma2020 /tmp/script.js
+          echo "JavaScript syntax valid"
 
   test-backend:
     runs-on: ubuntu-latest
@@ -40,12 +40,17 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.13'
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
 
       - name: Install dependencies
         run: |
           cd backend
-          pip install fastapi uvicorn httpx pytest
+          pip install fastapi uvicorn httpx pytest pyyaml policyengine-uk==2.180.2 policyengine-core==3.38.0
 
       - name: Test API imports
         run: |
@@ -55,4 +60,7 @@ jobs:
       - name: Run backend tests
         run: |
           cd backend
-          python -m pytest -v || echo "No tests found (add tests in backend/tests/)"
+          python -m pytest -v
+
+      - name: Run Node tests
+        run: node --test --test-concurrency=1 tests/test_student_loan_detail.js

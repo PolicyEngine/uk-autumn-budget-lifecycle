@@ -147,7 +147,7 @@ FUEL_DUTY_REFORM = {
 }
 
 # Long-term RPI growth rate for projecting beyond 2029
-FUEL_DUTY_RPI_LONG_TERM = 0.029  # 2.9% per OBR projections
+FUEL_DUTY_RPI_LONG_TERM = 0.029  # Model assumption
 
 AVG_PETROL_PRICE_PER_LITRE = 1.40
 
@@ -409,10 +409,13 @@ def get_student_loan_interest_thresholds(year: int, *, is_reform: bool = True) -
 
 def get_student_loan_interest_rate(
     gross_income: float, year: int, thresholds: tuple[int, int] | None = None,
+    *, before_repayment_due: bool = False,
 ) -> float:
-    """Day-weight the income-contingent rates over the Plan 2 tax year."""
+    """Day-weight the applicable capped rates over the Plan 2 tax year."""
     lower, upper = thresholds if thresholds is not None else get_student_loan_interest_thresholds(year)
     taper = min(1.0, max(0.0, (gross_income - lower) / (upper - lower)))
+    if before_repayment_due:
+        taper = 1.0  # Regulation 21A(2)(a)
     surcharge = STUDENT_LOAN_INTEREST_ADDITIONAL_RATE * taper
 
     april, september, next_april = date(year, 4, 6), date(year, 9, 1), date(year + 1, 4, 6)
@@ -436,20 +439,26 @@ class StudentLoanYear(NamedTuple):
 
 
 def calculate_student_loan(
-    gross_income: float, remaining_debt: float, year: int, years_since_graduation: int,
+    gross_income: float, remaining_debt: float, year: int, repayment_due_year: int,
     thresholds: tuple[int, int] | None = None,
 ) -> StudentLoanYear:
     """Apply annual repayment, interest and any write-off to an opening balance."""
     if remaining_debt <= 0:
         return StudentLoanYear(0, 0)
-    if years_since_graduation >= STUDENT_LOAN_FORGIVENESS_YEARS:
+    if year >= repayment_due_year + STUDENT_LOAN_FORGIVENESS_YEARS:
         return StudentLoanYear(0, 0, write_off=remaining_debt)
 
     if thresholds is None:
         thresholds = get_student_loan_interest_thresholds(year)
     lower, _ = thresholds
-    payment = min(max(0, gross_income - lower) * STUDENT_LOAN_RATE, remaining_debt)
-    interest_rate = get_student_loan_interest_rate(gross_income, year, thresholds)
+    before_repayment_due = year < repayment_due_year
+    payment = 0
+    if not before_repayment_due:
+        payment = min(max(0, gross_income - lower) * STUDENT_LOAN_RATE, remaining_debt)
+    interest_rate = get_student_loan_interest_rate(
+        gross_income, year, thresholds, before_repayment_due=before_repayment_due,
+    )
+    # Approximate the full year's repayments as a deduction before interest.
     principal = remaining_debt - payment
     interest = principal * interest_rate
     return StudentLoanYear(payment, principal + interest, interest_rate, interest)
@@ -629,7 +638,7 @@ def calculate_unearned_income_tax(dividends: float, savings_interest: float, pro
 def calculate_scenario(
     gross_income: float,
     current_year: int,
-    years_since_graduation: int,
+    repayment_due_year: int,
     remaining_debt: float,
     *,
     is_reform: bool,
@@ -639,7 +648,7 @@ def calculate_scenario(
     Args:
         gross_income: Annual gross income
         current_year: Calendar year and starting year of the Plan 2 tax year
-        years_since_graduation: Years since graduation
+        repayment_due_year: Tax year when the borrower first becomes liable to repay
         remaining_debt: Student loan debt at start of year
         is_reform: Whether to apply the Autumn Budget reforms
 
@@ -690,7 +699,7 @@ def calculate_scenario(
 
     thresholds = get_student_loan_interest_thresholds(current_year, is_reform=is_reform)
     loan = calculate_student_loan(
-        gross_income, remaining_debt, current_year, years_since_graduation, thresholds
+        gross_income, remaining_debt, current_year, repayment_due_year, thresholds
     )
 
     return {
@@ -725,6 +734,8 @@ def run_model(inputs: ModelInputs) -> list[dict]:
     # Derive graduation year from current age (assume graduated at 22)
     graduation_age = 22
     graduation_year = input_year - (current_age - graduation_age)
+    # Reg. 15: 6 April after full-time study ends. Plan 2 repayment began in 2016.
+    repayment_due_year = max(2016, graduation_year + 1)
 
     # Simulation runs from 2026 onwards (when Autumn Budget policies take effect)
     base_year = 2026
@@ -758,8 +769,8 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             gross_income = employment_income
 
         # Calculate both scenarios using the unified function
-        baseline = calculate_scenario(gross_income, current_year, years_since_graduation, baseline_debt, is_reform=False)
-        reform = calculate_scenario(gross_income, current_year, years_since_graduation, reform_debt, is_reform=True)
+        baseline = calculate_scenario(gross_income, current_year, repayment_due_year, baseline_debt, is_reform=False)
+        reform = calculate_scenario(gross_income, current_year, repayment_due_year, reform_debt, is_reform=True)
 
         # Update debt trackers
         baseline_debt = baseline["sl_debt"]
@@ -855,6 +866,10 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             "reform_taper_threshold": round(reform["taper_threshold"]),
             "reform_additional_threshold": round(reform["additional_threshold"]),
             # Student loan details for both scenarios
+            "sl_repayment_due_year": repayment_due_year,
+            "baseline_sl_thresholds_projected": current_year > max(PLAN2_THRESHOLDS),
+            "reform_sl_thresholds_projected": current_year > PLAN2_LAST_FROZEN_YEAR,
+            "sl_interest_rate_projected": current_year > max(PLAN2_MARCH_RPI_OUTTURNS),
             **{
                 f"{scenario}_{key}": value if key == "sl_interest_rate" else round(value)
                 for scenario, amounts in (("baseline", baseline), ("reform", reform))

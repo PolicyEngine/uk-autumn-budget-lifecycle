@@ -24,14 +24,57 @@ print(json.dumps([client.post("/calculate", json=i).json()["data"] for i in inpu
 assert.equal(python.status, 0, python.stderr || String(python.error));
 const [comparison, highIncome, defaults] = JSON.parse(python.stdout);
 
+class Element extends EventTarget {
+    constructor() {
+        super();
+        this.style = {};
+        const classes = new Set();
+        this.classList = {
+            add: name => classes.add(name),
+            remove: name => classes.delete(name),
+            contains: name => classes.has(name),
+            toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
+        };
+    }
+
+    click() {
+        this.dispatchEvent(new Event('click'));
+    }
+}
+
+const elements = new Map();
+function getElementById(id) {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+}
+
+// Register the tabs and panels that the real modal creates in its HTML.
+const modalBody = getElementById('modal-body');
+Object.defineProperty(modalBody, 'innerHTML', {
+    set(html) {
+        const tabs = [...html.matchAll(/data-modal-tab="([^"]+)"/g)].map(([, name]) => {
+            const tab = new Element();
+            tab.dataset = { modalTab: name };
+            return tab;
+        });
+        const parts = html.split(/<div id="(modal-[\w-]+-panel)" class="modal-panel" style="([^"]*)">/);
+        const panels = [];
+        for (let index = 1; index < parts.length; index += 3) {
+            const [id, style, markup] = parts.slice(index, index + 3);
+            const panel = new Element();
+            panel.style.display = style ? 'none' : '';
+            panel.innerHTML = markup.slice(0, markup.lastIndexOf('</div>'));
+            elements.set(id, panel);
+            panels.push(panel);
+        }
+        this.querySelectorAll = selector => selector === '.modal-tab' ? tabs : panels;
+    },
+});
+
 const context = vm.createContext({
     URLSearchParams,
     window: { location: { search: '', hostname: 'localhost' } },
-    document: {
-        getElementById: () => ({ addEventListener() {} }),
-        querySelectorAll: () => [],
-        addEventListener() {},
-    },
+    document: { getElementById, querySelectorAll: () => [], addEventListener() {} },
     d3: {
         select() {},
         format: () => value => value.toLocaleString('en-GB', { maximumFractionDigits: 0 }),
@@ -47,9 +90,10 @@ function render(row, real = false) {
     return context.panel.innerHTML;
 }
 
-function cells(html, label) {
+function cells(html, label, { projections = false } = {}) {
     for (const [, row] of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
-        const values = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, value]) => value);
+        const values = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, value]) =>
+            value.replace('<sup aria-label="Projected">*</sup>', projections ? '*' : ''));
         if (values[0] === label) return values.slice(1, 3);
     }
     assert.fail('Missing row ' + label);
@@ -90,4 +134,122 @@ test('write-off renders the API write-off and zero accrued interest', () => {
     assert.deepEqual(cells(html, '+ Accrued interest'), ['£0', '£0']);
     assert.deepEqual(cells(html, '= Debt at end of year'), ['£0', '£0']);
     assert.deepEqual(cells(html, '− Debt written off'), cells(html, 'Debt at start of year'));
+});
+
+
+test('the currency toggle updates the open Summary and Student loan tabs', () => {
+    const row = comparison.find(row => row.year === 2027);
+    context.row = row;
+    // Leave the chart drawing to D3 and capture the same data it consumes.
+    vm.runInContext(`
+        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
+        currentData = [row];
+        showModal(row.age, 'summary');
+    `, context);
+
+    function toggleCurrency(real) {
+        const toggle = getElementById('real-terms-toggle');
+        toggle.checked = real;
+        toggle.dispatchEvent(new Event('change'));
+    }
+
+    function selectTab(name) {
+        modalBody.querySelectorAll('.modal-tab').find(tab => tab.dataset.modalTab === name).click();
+    }
+
+    function assertSummary(real, payment) {
+        const panel = getElementById('modal-summary-panel');
+        assert.notEqual(panel.style.display, 'none');
+        assert.ok(panel.innerHTML.includes(`Income & deductions (${real ? '2025 £' : 'nominal £'})`));
+        assert.deepEqual(cells(panel.innerHTML, 'Student loan payment'), [payment]);
+        const pound = amount => '£' + Math.round(Math.abs(amount)).toLocaleString('en-GB');
+        const signed = amount => (amount >= 0 ? '+' : '-') + pound(amount);
+        for (const [label, key] of [
+            ['Gross income', 'gross_income'],
+            ['Income tax', 'income_tax'],
+            ['National insurance', 'national_insurance'],
+            ['Student loan debt remaining', 'student_loan_debt_remaining'],
+        ]) {
+            assert.deepEqual(cells(panel.innerHTML, label), [pound(context.chartRow[key])]);
+        }
+        const impacts = Object.entries(context.chartRow)
+            .filter(([key]) => key.startsWith('impact_')).map(([, impact]) => impact);
+        const displayed = [...panel.innerHTML.matchAll(/<td>Impact<\/td><td>([^<]*)<\/td>/g)]
+            .map(([, impact]) => impact);
+        assert.deepEqual(displayed.sort(), impacts.map(signed).sort());
+        assert.deepEqual(cells(panel.innerHTML, 'Total'), [signed(impacts.reduce((a, b) => a + b, 0))]);
+    }
+
+    function assertStudentLoan(real, payment) {
+        const panel = getElementById('modal-student-loan-panel');
+        assert.notEqual(panel.style.display, 'none');
+        assert.ok(panel.innerHTML.includes(`Tax year 2027–28 (${real ? '2025 £' : 'nominal £'})`));
+        assert.equal(cells(panel.innerHTML, 'Annual repayment (9%)')[1], payment);
+    }
+
+    toggleCurrency(false);
+    assertSummary(false, '£955');
+    toggleCurrency(true);
+    assertSummary(true, '£908');
+    selectTab('student-loan');
+    assertStudentLoan(true, '£908');
+    toggleCurrency(false);
+    assertStudentLoan(false, '£955');
+    selectTab('summary');
+    assertSummary(false, '£955');
+});
+
+test('the Plan 2 detail marks projected values and names both scenarios and sources', () => {
+    const threshold = 'Repayment / lower interest threshold';
+    const upper = 'Upper interest threshold';
+    const rate = 'Annual interest rate';
+    const projected = { projections: true };
+    const known = render(highIncome.find(row => row.year === 2026));
+    assert.deepEqual(cells(known, threshold, projected), ['£29,385', '£29,385']);
+    assert.deepEqual(cells(known, rate, projected), ['6.08%', '6.08%']);
+
+    const freeze = render(comparison.find(row => row.year === 2027));
+    assert.match(freeze, />Without freeze<\/th>/);
+    assert.match(freeze, />With freeze<\/th>/);
+    assert.deepEqual(cells(freeze, threshold, projected), ['£30,590*', '£29,385']);
+    assert.deepEqual(cells(freeze, upper, projected), ['£55,055*', '£52,885']);
+    assert.deepEqual(cells(freeze, rate, projected), ['4.54%*', '4.74%*']);
+    assert.match(freeze, /Both columns use day-weighted rates and the same dated caps/);
+    assert.match(freeze, /infers its March 2027–2032 RPI inputs from DfE’s rounded thresholds/);
+    assert.match(freeze, /From March 2033 the model assumes 2.4% RPI/);
+    assert.match(freeze, /uksiod_20261175_en_001\.pdf/);
+    assert.match(freeze, /march-2026-economic-and-fiscal-outlook-detailed-forecast-tables-economy/);
+    assert.match(freeze, /-£1,205<\/span><sup aria-label="Projected">\*<\/sup>/);
+    assert.match(freeze, /the-long-run-difference-between-rpi-and-cpi-inflation/);
+
+    const uprated = render(comparison.find(row => row.year === 2030));
+    assert.deepEqual(cells(uprated, threshold, projected), ['£33,240*', '£30,210*']);
+    assert.deepEqual(cells(uprated, upper, projected), ['£59,815*', '£54,370*']);
+    const writtenOff = render(defaults.find(row => row.baseline_sl_write_off > 0));
+    assert.deepEqual(cells(writtenOff, rate, projected), ['—', '—']);
+});
+
+test('the page labels opening debt and explains the annual repayment and interest order', () => {
+    assert.match(page, /for="student_loan_debt"[^>]*>Opening student loan balance/);
+    assert.match(page, /start of 2026–27/);
+    assert.match(page, /before applying interest to the remaining balance, so a loan paid off that year shows zero interest/);
+    assert.match(page, /interest is calculated daily and added monthly/);
+    const detail = render(comparison.find(row => row.year === 2027));
+    assert.match(detail, /First due to repay 6 April 2026/);
+    assert.match(detail, /deducts the full year’s repayment before charging interest/);
+});
+
+test('the methodology gives rail and fuel duty distinct long-run assumptions', () => {
+    assert.match(page, /2\.39% RPI for rail fares, plus a 1 percentage point fare uplift, and 2\.9% annual growth in fuel duty rates/);
+    assert.match(page, /resume RPI uprating from April 2027/);
+});
+
+test('the Budget copy dates the rail, tax and salary sacrifice measures', () => {
+    assert.match(page, /regulated rail fares in England from March 2026/);
+    assert.match(page, /higher-rate threshold \(£50,270\) stay frozen through 5 April 2031/);
+    assert.match(page, /ordinary and upper dividend rates rise by 2 percentage points from 6 April 2026/);
+    assert.match(page, /Separate changes to savings and property income tax rates start on 6 April 2027/);
+    assert.match(page, /approximates these changes by increasing its calculated unearned-income tax by 5%/);
+    assert.match(page, /From 6 April 2029, pension salary sacrifice above £2,000 a year/);
+    assert.match(page, /8% in the main band and 2% above the upper earnings limit/);
 });

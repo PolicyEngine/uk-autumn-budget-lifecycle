@@ -16,9 +16,11 @@ import pytest
 from policyengine_uk import Simulation
 import numpy as np
 
-# Import the function we'll implement (will fail initially - TDD!)
+# Add backend to path for pytest runs from the repository root.
 import sys
-sys.path.insert(0, '/Users/maxghenis/PolicyEngine/uk-autumn-budget-lifecycle/backend')
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def get_policyengine_uc_child_element(
@@ -76,16 +78,14 @@ def get_policyengine_uc_child_element(
         },
     }
 
-    # Apply reform to remove 2-child limit if needed
-    if not two_child_limit:
-        reform_dict = {
-            "gov.dwp.universal_credit.elements.child.limit.child_count": {
-                f"{year}-01-01.{year}-12-31": 1000  # Effectively infinite
-            }
+    # Explicitly model both regimes. From April 2026 the oracle's current-law
+    # parameters already remove the cap, so the capped case is counterfactual.
+    reform_dict = {
+        "gov.dwp.universal_credit.elements.child.limit.child_count": {
+            f"{year}-01-01.{year}-12-31": 2 if two_child_limit else 1000
         }
-        sim = Simulation(situation=situation, reform=reform_dict)
-    else:
-        sim = Simulation(situation=situation)
+    }
+    sim = Simulation(situation=situation, reform=reform_dict)
 
     # Get the UC child element
     uc_child_element = sim.calculate("uc_child_element", year)[0]
@@ -220,6 +220,7 @@ class TestYearUprating:
         pe_impact = get_two_child_limit_impact_from_policyengine(3, [8, 6, 4], 2026)
         our_impact = calculate_uc_child_element_impact(3, [8, 6, 4], 2026)
 
+        assert pe_impact > 0
         assert abs(pe_impact - our_impact) <= self.TOLERANCE
 
     def test_impact_grows_with_inflation(self):
