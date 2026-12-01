@@ -18,12 +18,14 @@ make dev
 
 ## Deployment
 
-A merge to `main` triggers CI validation. A connected Vercel project can
-publish the static frontend independently on a production-branch update.
-The repository has no Cloud Run deploy workflow. Use the manual steps below
-for the API. The frontend can publish first. It shows the aggregate results
-with the older API and enables the new controls and detail tabs as their
-response fields become available.
+A merge to `main` triggers CI validation. Merges to `main` also deploy
+outside this repository's workflows: a connected Vercel project publishes the
+static frontend, and a Google Cloud Build trigger builds and deploys the Cloud
+Run API (both ran on the merge of #21). The frontend can publish before the API
+build finishes, or while a failed build waits for a fix. It shows the
+aggregate results with the older API and enables the new controls and detail
+tabs as their response fields become available. The manual steps below deploy
+the API by hand.
 
 ### Backend (Google Cloud Run)
 
