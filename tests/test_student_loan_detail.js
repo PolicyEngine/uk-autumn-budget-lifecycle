@@ -14,6 +14,10 @@ from fastapi.testclient import TestClient
 from main import app
 
 client = TestClient(app)
+assessment_inputs = {
+    "current_age": 22, "current_salary": 28_350 / (1.05 * 1.01),
+    "dividends_per_year": 0, "savings_interest_per_year": 0, "property_income_per_year": 5_000,
+}
 inputs = [
     {"current_age": 22, "current_salary": 40_000 / (1.10 * 1.01**2)},
     {"current_salary": 100_000},
@@ -23,13 +27,13 @@ inputs = [
      "savings_interest_per_year": 0, "property_income_per_year": 0},
     {"current_age": 22, "current_salary": 50_000, "salary_sacrifice_per_year": 0},
     {"current_age": 18, "current_salary": 50_000},
-    {"current_age": 22, "current_salary": 28_350 / (1.05 * 1.01), "plan2_self_assessment": True,
-     "dividends_per_year": 0, "savings_interest_per_year": 0, "property_income_per_year": 5_000},
+    {**assessment_inputs, "plan2_self_assessment": True},
+    assessment_inputs,
 ]
 print(json.dumps([client.post("/calculate", json=i).json()["data"] for i in inputs]))
 `], { cwd: join(root, 'backend'), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
 assert.equal(python.status, 0, python.stderr || String(python.error));
-const [comparison, highIncome, defaults, fuel, dividends, noSacrifice, younger, assessed] = JSON.parse(python.stdout);
+const [comparison, highIncome, defaults, fuel, dividends, noSacrifice, younger, assessed, paye] = JSON.parse(python.stdout);
 
 class Element extends EventTarget {
     constructor() {
@@ -42,6 +46,10 @@ class Element extends EventTarget {
             contains: name => classes.has(name),
             toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
         };
+    }
+
+    getAttribute() {
+        return null;
     }
 
     click() {
@@ -289,7 +297,8 @@ test('fuel duty displays calendar-year backend rates and duty without deflating 
     getElementById('petrol_spending_per_year').value = '1500';
     const label = 'Fuel duty rate (nominal pence per litre)';
     const first = inModal(fuel.find(row => row.year === 2026), 'fuel-duty');
-    assert.equal(cells(first, label)[1], '53.45p');
+    assert.deepEqual(cells(first, label), ['58.51p', '53.45p']);
+    assert.match(first, /single 1 April 2026 increase/);
     const row = fuel.find(row => row.year === 2027);
     const nominal = inModal(row, 'fuel-duty');
     assert.match(nominal, /January–December calendar-year averages/);
@@ -388,4 +397,122 @@ test('the Plan 2 income selector is sent to the API and the detail displays asse
     const html = render(assessed[0]);
     assert.match(html, /Assessed income \(Self Assessment\): £33,350/);
     assert.deepEqual(cells(html, 'Annual repayment (9%)'), ['£357', '£357']);
+});
+
+// Captured with FastAPI TestClient against backend/main.py at origin/main
+// (c6bc62553ace81e14c1dc14404c8fb711a7dcf22). POST /calculate with
+// current_age=22, current_salary=38000, life_expectancy=23 and debt 45000 or 0.
+const mainResponses = JSON.parse(readFileSync(join(__dirname, 'fixtures/main_calculate.json'), 'utf8'));
+
+test('the frontend renders the main API response in both currencies with and without a loan', async () => {
+    const selectorGroup = getElementById('plan2-self-assessment-control');
+    getElementById('rail_spending_per_year').value = '2000';
+    vm.runInContext(`
+        modalOverlay.classList.remove('active');
+        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
+    `, context);
+
+    const toggle = getElementById('real-terms-toggle');
+    for (const response of mainResponses) {
+        context.chartRow = undefined;
+        context.fetch = async () => ({ json: async () => response });
+        await vm.runInContext('fetchData()', context);
+        assert.ok(context.chartRow, 'the response reached the chart');
+        assert.equal(selectorGroup.hidden, true);
+        const [row] = response.data;
+        for (const real of [false, true]) {
+            toggle.checked = real;
+            toggle.dispatchEvent(new Event('change'));
+            const deflator = real ? 1.0318 : 1;
+            for (const key of ['gross_income', 'student_loan_payment', 'student_loan_debt_remaining',
+                'impact_fuel_duty_freeze', 'impact_unearned_income_tax', 'impact_salary_sacrifice_cap']) {
+                assert.equal(context.chartRow[key], row[key] / deflator);
+            }
+            const tooltip = vm.runInContext('renderLoanTooltipRows(chartRow)', context);
+            if (row.student_loan_payment) {
+                assert.match(tooltip, /Student loan/);
+                assert.match(tooltip, /SL debt remaining/);
+            } else {
+                assert.equal(tooltip, '');
+            }
+            for (const tab of ['student-loan', 'salary-sacrifice', 'fuel-duty', 'unearned-income']) {
+                context.requestedTab = tab;
+                vm.runInContext('showModal(chartRow.age, requestedTab)', context);
+                assert.deepEqual(modalBody.querySelectorAll('.modal-tab').map(t => t.dataset.modalTab),
+                    ['summary', 'tax', 'rail-fare']);
+                assert.equal(getElementById('modal-summary-panel').style.display, '');
+                const debt = '£' + Math.round(row.student_loan_debt_remaining / deflator).toLocaleString('en-GB');
+                assert.deepEqual(cells(getElementById('modal-summary-panel').innerHTML, 'Student loan debt remaining'), [debt]);
+            }
+        }
+    }
+
+    // Each capability is gated independently on a response with only some detail fields.
+    const { sl_income_basis, fuel_duty, ...partial } = assessed[0];
+    context.fetch = async () => ({ json: async () => ({ data: [partial] }) });
+    await vm.runInContext('fetchData()', context);
+    assert.equal(selectorGroup.hidden, true);
+    vm.runInContext('showModal(chartRow.age, "student-loan")', context);
+    assert.deepEqual(modalBody.querySelectorAll('.modal-tab').map(t => t.dataset.modalTab),
+        ['summary', 'tax', 'salary-sacrifice', 'rail-fare', 'unearned-income']);
+});
+
+test('an older PAYE response cannot overwrite the selected Self Assessment result', async () => {
+    const selector = getElementById('plan2_self_assessment');
+    context.paye = paye;
+    vm.runInContext(`
+        currentData = paye;
+        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
+        showModal(paye[0].age, 'student-loan');
+    `, context);
+    const requests = [];
+    context.window.location.pathname = '/';
+    context.window.history = { replaceState: (_state, _title, url) => { context.shareUrl = url; } };
+    context.fetch = (_url, options) => new Promise(resolve => {
+        requests.push({
+            inputs: JSON.parse(options.body),
+            respond: data => resolve({ json: async () => ({ data }) }),
+        });
+    });
+    const rendered = () => new Promise(setImmediate);
+
+    const toggle = getElementById('real-terms-toggle');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    for (const useSelfAssessment of [true, false, true]) {
+        selector.checked = useSelfAssessment;
+        selector.dispatchEvent(new Event('change'));
+    }
+    assert.deepEqual(requests.map(request => request.inputs.plan2_self_assessment), [true, false, true]);
+    requests[2].respond(assessed);
+    await rendered();
+    requests[0].respond(assessed);
+    requests[1].respond(paye);
+    await rendered();
+
+    assert.equal(selector.checked, true);
+    assert.match(context.shareUrl, /plan2_self_assessment=true/);
+    assert.equal(context.chartRow.sl_income_basis, 'self_assessment');
+    assert.equal(context.chartRow.sl_income, 33_350);
+    const detail = getElementById('modal-student-loan-panel').innerHTML;
+    assert.match(detail, /Assessed income \(Self Assessment\): £33,350/);
+    assert.deepEqual(cells(detail, 'Annual repayment (9%)'), ['£357', '£357']);
+    assert.equal(getElementById('plan2-self-assessment-control').hidden, false);
+});
+
+test('the indexed inputs are labelled in first-year amounts and the caps are nominal', () => {
+    for (const name of ['Salary sacrifice', 'Dividends', 'Savings interest', 'Property income']) {
+        assert.ok(page.includes(`${name} (2026–27)`), name);
+    }
+    assert.match(page, /Indexing begins in 2027–28/);
+    assert.match(page, /combined nominal amount for that tax year exceeds £2,000/);
+    assert.match(page, /£2,000 in 2026–27 grows above the nominal £2,000 limit by April 2029/);
+});
+
+test('the methodology distinguishes the model CPI and both earnings factors from published figures', () => {
+    assert.match(page, /CPI model assumptions/);
+    assert.match(page, /3\.18% from 2025 to 2026, 1\.93% from 2026 to 2027/);
+    assert.match(page, /Illustrative starting salary/);
+    assert.match(page, /£34,000 median among leading graduate employers/);
+    assert.match(page, /age multiplier.*2\.2×.*separate 1% annual growth/);
 });

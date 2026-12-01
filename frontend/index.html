@@ -499,10 +499,10 @@
 
         <div class="layout">
             <div class="controls">
-                <h2>Household inputs (2025)</h2>
+                <h2>Household inputs</h2>
 
                 <div class="control-group">
-                    <label>Age</label>
+                    <label>Age (2025)</label>
                     <div class="slider-container">
                         <input type="range" id="current_age" value="22" min="18" max="80" step="1">
                         <span class="slider-value" id="current_age_value">22</span>
@@ -510,7 +510,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual employment income at the selected age in 2025. The model projects it using an age-based earnings profile.">Salary</label>
+                    <label title="Salary input at the selected 2025 age. The model projects employment income using its age profile and annual growth.">Salary (2025)</label>
                     <div class="slider-container">
                         <input type="range" id="current_salary" value="30000" min="0" max="200000" step="1000">
                         <span class="slider-value" id="current_salary_value">£30,000</span>
@@ -534,7 +534,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Ages of children in 2025 (comma-separated). Impact from two-child limit abolition.">Children ages</label>
+                    <label title="Ages of children in 2025 (comma-separated). Impact from two-child limit abolition.">Children ages (2025)</label>
                     <div class="slider-container">
                         <input type="text" id="children_ages" value="" placeholder="e.g. 5, 3, 1" style="width: 100px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px;">
                         <span class="slider-value" id="children_ages_value" style="min-width: 80px;">0 children</span>
@@ -549,14 +549,14 @@
                     </div>
                 </div>
 
-                <div class="control-group">
+                <div class="control-group" id="plan2-self-assessment-control" hidden>
                     <label for="plan2_self_assessment" title="Includes taxable State Pension and qualifying unearned income in the Plan 2 estimate.">
                         <input type="checkbox" id="plan2_self_assessment"> Use Self Assessment income for Plan 2
                     </label>
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual pension contribution via salary sacrifice. Grows with CPI. NIC relief is limited to £2,000 from April 2029.">Salary sacrifice</label>
+                    <label title="Annual pension contribution via salary sacrifice in 2026–27 pounds, indexed with CPI after that. NIC relief is limited to a nominal £2,000 from April 2029.">Salary sacrifice (2026–27)</label>
                     <div class="slider-container">
                         <input type="range" id="salary_sacrifice_per_year" value="2000" min="0" max="10000" step="100">
                         <span class="slider-value" id="salary_sacrifice_per_year_value">£2,000</span>
@@ -564,7 +564,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual rail spending (fixed nominal). Policy impact uses RPI fare growth.">Rail spending</label>
+                    <label title="Annual rail spending at the 2024 fare base. The model applies its rail fare index to estimate savings.">Rail spending (2024 fare base)</label>
                     <div class="slider-container">
                         <input type="range" id="rail_spending_per_year" value="2000" min="0" max="10000" step="100">
                         <span class="slider-value" id="rail_spending_per_year_value">£2,000</span>
@@ -572,7 +572,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual petrol spending (fixed nominal). Policy impact uses fuel duty changes.">Petrol spending</label>
+                    <label title="Fixed annual spending at the model petrol price, which determines litres purchased.">Petrol spending</label>
                     <div class="slider-container">
                         <input type="range" id="petrol_spending_per_year" value="500" min="0" max="10000" step="100">
                         <span class="slider-value" id="petrol_spending_per_year_value">£500</span>
@@ -580,7 +580,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual dividend income. Grows with CPI to maintain real value.">Dividends</label>
+                    <label title="Annual dividends in 2026–27 pounds, indexed with CPI after that.">Dividends (2026–27)</label>
                     <div class="slider-container">
                         <input type="range" id="dividends_per_year" value="500" min="0" max="10000" step="100">
                         <span class="slider-value" id="dividends_per_year_value">£500</span>
@@ -588,7 +588,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual savings interest income. Grows with CPI to maintain real value.">Savings interest</label>
+                    <label title="Annual savings interest in 2026–27 pounds, indexed with CPI after that.">Savings interest (2026–27)</label>
                     <div class="slider-container">
                         <input type="range" id="savings_interest_per_year" value="500" min="0" max="10000" step="100">
                         <span class="slider-value" id="savings_interest_per_year_value">£500</span>
@@ -596,7 +596,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual rental/property income. Grows with CPI to maintain real value.">Property income</label>
+                    <label title="Annual property income in 2026–27 pounds, indexed with CPI after that.">Property income (2026–27)</label>
                     <div class="slider-container">
                         <input type="range" id="property_income_per_year" value="0" min="0" max="10000" step="100">
                         <span class="slider-value" id="property_income_per_year_value">£0</span>
@@ -650,7 +650,7 @@
             </ul>
 
             <h3>Default values</h3>
-            <p>The default inputs represent a typical 2025 university graduate entering the workforce:</p>
+            <p>The defaults illustrate a graduate entering the workforce.</p>
             <table class="defaults-table">
                 <thead>
                     <tr>
@@ -671,7 +671,7 @@
                         <td>Salary</td>
                         <td>£30,000</td>
                         <td>Earnings trajectory</td>
-                        <td>Median UK graduate starting salary (<a href="https://www.highfliers.co.uk/download/2024/graduate_market/GMReport24.pdf" target="_blank">High Fliers 2024</a>)</td>
+                        <td>Illustrative starting salary. <a href="https://warwick.ac.uk/fac/sci/statistics/highfliers-graduate-market-report-2024.pdf#page=5" target="_blank">High Fliers 2024</a> reports a £34,000 median among leading graduate employers.</td>
                     </tr>
                     <tr>
                         <td>Opening student loan balance</td>
@@ -683,7 +683,7 @@
                         <td>Salary sacrifice</td>
                         <td>£2,000</td>
                         <td>CPI</td>
-                        <td>Lifetime average; matches NIC-exempt threshold from April 2029</td>
+                        <td>£2,000 in 2026–27 grows above the nominal £2,000 limit by April 2029.</td>
                     </tr>
                     <tr>
                         <td>Rail spending</td>
@@ -701,13 +701,13 @@
                         <td>Dividends</td>
                         <td>£500</td>
                         <td>CPI</td>
-                        <td>Lifetime average in 2025 £; represents gradual portfolio accumulation</td>
+                        <td>Illustrative annual dividends in 2026–27</td>
                     </tr>
                     <tr>
                         <td>Savings interest</td>
                         <td>£500</td>
                         <td>CPI</td>
-                        <td>Lifetime average in 2025 £; ~£12,500 at 4% initially, growing over time</td>
+                        <td>Illustrative annual interest in 2026–27</td>
                     </tr>
                     <tr>
                         <td>Property income</td>
@@ -721,14 +721,14 @@
             <h3>Assumptions</h3>
             <ul>
                 <li>Earnings are projected from the salary and age entered for 2025. The simulation begins in 2026 and can include earnings before age 22. For Plan 2 timing, the model assumes a course end at age 22.</li>
-                <li>Earnings grow with age following typical career progression, plateauing at 2.2x starting salary from age 50.</li>
-                <li>CPI inflation follows <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank">OBR forecasts</a> then 2% long-term. After 2029, the model assumes 2.39% RPI for rail fares, plus a 1 percentage point fare uplift, and 2.9% annual growth in fuel duty rates.</li>
+                <li>The age multiplier rises from 1× at age 22 to a cap of 2.2× at age 50. Earnings also compound at a separate 1% annual growth rate by default, so projected pay keeps rising after age 50.</li>
+                <li>CPI model assumptions approximate annual price growth at 3.18% from 2025 to 2026, 1.93% from 2026 to 2027 and 2% per year thereafter. The model uses these rates for indexing and to express results in 2025 pounds. After 2029, the model assumes 2.39% RPI for rail fares, plus a 1 percentage point fare uplift, and 2.9% annual growth in fuel duty rates.</li>
                 <li>State pension uses <a href="https://media.quilter.com/search/state-pension-just-15p-shy-of-breaching-tax-allowances-in-2026-forecasts-obr/" target="_blank">OBR projections</a> for 2024-2027 (triple lock applied), then grows at 4% annually — based on OBR's <a href="https://obr.uk/frs/fiscal-risks-and-sustainability-july-2025/" target="_blank">fiscal sustainability analysis</a> showing the triple lock averages ~0.5pp above earnings growth (2% productivity + 2% CPI target ≈ 4% earnings).</li>
                 <li><strong>Plan 2 student loan interest</strong> varies from RPI to RPI plus 3 percentage points as income rises between the thresholds. The 2026–27 tax-year thresholds are £29,385 and £52,885 in nominal pounds. The same thresholds apply during the freeze. The total rate is capped at 6% from 1 September 2026 to 31 August 2027. The model weights rates by days in each tax year. The detail panel marks projected rates and thresholds and explains their sources. <a href="https://www.gov.uk/guidance/how-interest-is-calculated-plan-2" target="_blank">SLC interest guidance</a> and <a href="https://www.legislation.gov.uk/uksi/2026/1175/made" target="_blank">threshold regulations</a>.</li>
                 <li><strong>Plan 2 repayment and write-off</strong> assume a full-time course ending after 6 April of the year the borrower turns 22. Compulsory repayments start the following 6 April, subject to the first Plan 2 repayment year of 2016–17. The model writes off any balance 30 years after the first repayment due date. <a href="https://www.gov.uk/repaying-your-student-loan/when-you-start-repaying" target="_blank">GOV.UK repayment guidance</a> and <a href="https://www.gov.uk/repaying-your-student-loan/when-your-student-loan-gets-written-off-or-cancelled" target="_blank">write-off guidance</a>.</li>
-                <li><strong>Plan 2 income</strong> defaults to PAYE employment earnings. Select Self Assessment to include taxable State Pension and the full amount of taxable dividends, savings interest and property income if their combined annual amount exceeds £2,000. This assumes all such income is within scope and there are no other adjustments. <a href="https://www.gov.uk/hmrc-internal-manuals/collection-of-student-loans-manual/cslm16035" target="_blank">HMRC Self Assessment guidance</a>.</li>
+                <li><strong>Plan 2 income</strong> defaults to PAYE employment earnings. Select Self Assessment to include taxable State Pension and the full amount of taxable dividends, savings interest and property income if their combined nominal amount for that tax year exceeds £2,000. This assumes all such income is within scope and there are no other adjustments. <a href="https://www.gov.uk/hmrc-internal-manuals/collection-of-student-loans-manual/cslm16035" target="_blank">HMRC Self Assessment guidance</a>.</li>
                 <li><strong>Plan 2 balance calculation</strong> starts with the balance you enter at the start of 2026–27. It deducts the full tax year's repayment before applying interest to the remaining balance, so a loan paid off that year shows zero interest. In practice, interest is calculated daily and added monthly. <a href="https://www.legislation.gov.uk/uksi/2009/470/regulation/21A" target="_blank">Repayment Regulations, regulation 21A(6)</a>.</li>
-                <li>Unearned income (dividends, savings interest, property income) grows with CPI to maintain real value.</li>
+                <li>Dividends, savings interest, property income and salary sacrifice start at the amounts entered for 2026–27. Indexing begins in 2027–28. The Plan 2 unearned-income test and the salary sacrifice NIC limit both use a fixed nominal £2,000.</li>
                 <li>Positive values (green) indicate the reform makes you better off; negative (red) means worse off.</li>
             </ul>
 
@@ -801,11 +801,12 @@
 
         let currentData = [];
         let previousData = [];
+        let latestRequest = 0;
         const ANIMATION_DURATION = 400;
 
-        // CPI forecasts for deflating to 2025 terms
-        // Source: OBR Economic and Fiscal Outlook
-        const CPI_FORECASTS = {2024: 0.0233, 2025: 0.0318, 2026: 0.0193, 2027: 0.0200, 2028: 0.0200, 2029: 0.0200};
+        // Model assumptions for annual CPI changes, keyed by the starting year of each step.
+        // Approximate near-term price growth, converging to 2%, as in backend/main.py.
+        const CPI_ASSUMPTIONS = {2024: 0.0233, 2025: 0.0318, 2026: 0.0193, 2027: 0.0200, 2028: 0.0200, 2029: 0.0200};
         const CPI_LONG_TERM = 0.0200;
 
         // Track real vs nominal display mode (default: real/2025 terms)
@@ -816,7 +817,7 @@
             if (targetYear <= 2025) return 1.0;
             let factor = 1.0;
             for (let y = 2025; y < targetYear; y++) {
-                const rate = CPI_FORECASTS[y] || CPI_LONG_TERM;
+                const rate = CPI_ASSUMPTIONS[y] || CPI_LONG_TERM;
                 factor *= (1 + rate);
             }
             return factor;
@@ -844,7 +845,7 @@
         function getDisplayData() {
             return currentData.map(row => {
                 const deflator = showRealTerms ? getCumulativeInflation(row.year) : 1;
-                const loan = row.sl_cash_flows.reform;
+                const loan = row.sl_cash_flows?.reform;
                 const adjusted = { ...row };
                 // Deflate all monetary values for chart display
                 reforms.forEach(r => {
@@ -854,8 +855,8 @@
                 adjusted.baseline_net_income = row.baseline_net_income / deflator;
                 adjusted.income_tax = row.income_tax / deflator;
                 adjusted.national_insurance = row.national_insurance / deflator;
-                adjusted.student_loan_payment = loan.payment / deflator;
-                adjusted.student_loan_debt_remaining = loan.closing_debt / deflator;
+                adjusted.student_loan_payment = (loan?.payment ?? row.student_loan_payment) / deflator;
+                adjusted.student_loan_debt_remaining = (loan?.closing_debt ?? row.student_loan_debt_remaining) / deflator;
                 // Note: threshold parameters (baseline_pa, reform_pa, etc.) are NOT deflated here
                 // Detail calculations can use raw nominal values and convert for display
                 return adjusted;
@@ -996,7 +997,8 @@
             };
         }
 
-        async function fetchData() {
+        async function fetchData(requestId = ++latestRequest) {
+            if (requestId !== latestRequest) return;
             const inputs = getInputs();
             try {
                 const response = await fetch(`${API_URL}/calculate`, {
@@ -1005,17 +1007,30 @@
                     body: JSON.stringify(inputs)
                 });
                 const result = await response.json();
+                if (requestId !== latestRequest) return;
                 previousData = currentData;
                 currentData = result.data;
+                document.getElementById('plan2-self-assessment-control').hidden =
+                    !currentData.length || !currentData.every(row => row.sl_income_basis != null);
                 renderChart(previousData.length > 0);
+                if (modalOverlay.classList.contains('active')) showModal(currentModalAge);
             } catch (error) {
+                if (requestId !== latestRequest) return;
                 console.error('Error fetching data:', error);
                 document.getElementById('chart').innerHTML = '<div class="loading">Error loading data. Is the API running?</div>';
             }
         }
 
         function renderLoanTooltipRows(row) {
-            const loan = row.sl_cash_flows.reform;
+            const loan = row.sl_cash_flows?.reform;
+            if (!loan) {
+                return [
+                    ['Student loan', '−', row.student_loan_payment],
+                    ['SL debt remaining', '', row.student_loan_debt_remaining],
+                ].filter(([, , amount]) => amount > 0).map(([label, sign, amount]) =>
+                    `<div class="tooltip-row"><span class="tooltip-label">${label}</span><span class="tooltip-value">${sign}£${d3.format(',.0f')(amount)}</span></div>`
+                ).join('');
+            }
             if (loan.opening_debt <= 0) return '';
             return [
                 ['Student loan repayment', '−', loan.payment],
@@ -1110,21 +1125,7 @@
                     }
                     return bar;
                 });
-                const netImpact = posY + negY;
-                return {
-                    age: d.age,
-                    year: d.year,
-                    bars,
-                    posTotal: posY,
-                    negTotal: negY,
-                    netImpact,
-                    // Include full row data for tooltip
-                    gross_income: d.gross_income,
-                    income_tax: d.income_tax,
-                    national_insurance: d.national_insurance,
-                    sl_cash_flows: d.sl_cash_flows,
-                    baseline_net_income: d.baseline_net_income
-                };
+                return { ...d, bars, posTotal: posY, negTotal: negY, netImpact: posY + negY };
             });
 
             const yMax = d3.max(stackedData, d => d.posTotal);
@@ -1600,7 +1601,7 @@
                 { label: 'Modelled household cost', preAB: 0, postAB: -row.impact_salary_sacrifice_cap, highlight: true },
             ];
             renderPolicyDetail(container, 'Salary sacrifice', year, rows,
-                'From 6 April 2029 the first £2,000 of annual pension contributions via salary sacrifice retain employee and employer NIC relief. The model attributes all additional employer NICs on this household’s excess contribution to the household as a cost. This is a pass-through assumption.');
+                'From 6 April 2029 the first nominal £2,000 of annual pension contributions via salary sacrifice retain employee and employer NIC relief. The contribution grows with modelled CPI from its 2026–27 amount. The model compares employee and employer NICs before and after adding the excess to NIC-able earnings, using fixed Class 1 Category A bands and rates. Under the model’s pass-through assumption, the household bears all additional employer NICs.');
         }
 
         // Rail fare detail chart
@@ -1746,7 +1747,7 @@
                 { label: 'Annual saving from lower duty', preAB: 0, postAB: row.impact_fuel_duty_freeze, highlight: true },
             ];
             renderPolicyDetail(container, 'Fuel duty reform', year, rows,
-                `Rates are modelled January–December calendar-year averages in nominal pence per litre. Consumption uses a fixed model price of £${duty.price_per_litre.toFixed(2)} per litre. The comparison uses the Budget 2025 schedule, with phased reversal of the 5p cut and planned RPI uprating from April 2027.`);
+                `Rates are modelled January–December calendar-year averages in nominal pence per litre. Consumption uses a fixed model price of £${duty.price_per_litre.toFixed(2)} per litre. The reform uses the original Budget 2025 schedule, with phased reversal of the 5p cut and projected RPI uprating from April 2027. In the baseline, the model approximates the pre-Budget cut’s 22 March 2026 expiry and projected RPI uprating with a single 1 April 2026 increase. Later baseline upratings also start on 1 April.`);
         }
 
         function renderUnearnedIncomeDetail(selectedAge, container) {
@@ -1858,10 +1859,17 @@
 
             currentModalAge = age;
 
-            // Set the active tab based on initialTab parameter
-            if (initialTab) {
-                modalActiveTab = initialTab;
-            }
+            const tabs = [
+                ['summary', 'Summary', true],
+                ['tax', 'Threshold freeze', true],
+                ['student-loan', 'Student loan', row.sl_cash_flows?.baseline && row.sl_cash_flows.reform && row.sl_income_basis],
+                ['salary-sacrifice', 'Salary sacrifice', row.salary_sacrifice],
+                ['rail-fare', 'Rail fare', true],
+                ['fuel-duty', 'Fuel duty', row.fuel_duty],
+                ['unearned-income', 'Unearned income', row.unearned_income_tax],
+            ].filter(([, , available]) => available);
+            const requestedTab = initialTab ?? modalActiveTab;
+            modalActiveTab = tabs.some(([name]) => name === requestedTab) ? requestedTab : 'summary';
 
             const year = row.year;
             const gross = row.gross_income;
@@ -1916,21 +1924,13 @@
             // Build modal with tabs
             const html = `
                 <div class="tab-bar" style="margin: -24px -24px 24px -24px; padding: 0 24px; border-bottom: 1px solid #e2e8f0;">
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'summary' ? 'active' : ''}" data-modal-tab="summary">Summary</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'tax' ? 'active' : ''}" data-modal-tab="tax">Threshold freeze</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'student-loan' ? 'active' : ''}" data-modal-tab="student-loan">Student loan</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'salary-sacrifice' ? 'active' : ''}" data-modal-tab="salary-sacrifice">Salary sacrifice</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'rail-fare' ? 'active' : ''}" data-modal-tab="rail-fare">Rail fare</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'fuel-duty' ? 'active' : ''}" data-modal-tab="fuel-duty">Fuel duty</button>
-                    <button class="detail-tab modal-tab ${modalActiveTab === 'unearned-income' ? 'active' : ''}" data-modal-tab="unearned-income">Unearned income</button>
+                    ${tabs.map(([name, label]) => `
+                        <button class="detail-tab modal-tab ${modalActiveTab === name ? 'active' : ''}" data-modal-tab="${name}">${label}</button>
+                    `).join('')}
                 </div>
-                <div id="modal-summary-panel" class="modal-panel" style="${modalActiveTab === 'summary' ? '' : 'display: none;'}">${summaryHtml}</div>
-                <div id="modal-tax-panel" class="modal-panel" style="${modalActiveTab === 'tax' ? '' : 'display: none;'}"></div>
-                <div id="modal-student-loan-panel" class="modal-panel" style="${modalActiveTab === 'student-loan' ? '' : 'display: none;'}"></div>
-                <div id="modal-salary-sacrifice-panel" class="modal-panel" style="${modalActiveTab === 'salary-sacrifice' ? '' : 'display: none;'}"></div>
-                <div id="modal-rail-fare-panel" class="modal-panel" style="${modalActiveTab === 'rail-fare' ? '' : 'display: none;'}"></div>
-                <div id="modal-fuel-duty-panel" class="modal-panel" style="${modalActiveTab === 'fuel-duty' ? '' : 'display: none;'}"></div>
-                <div id="modal-unearned-income-panel" class="modal-panel" style="${modalActiveTab === 'unearned-income' ? '' : 'display: none;'}"></div>
+                ${tabs.map(([name]) => `
+                    <div id="modal-${name}-panel" class="modal-panel" style="${modalActiveTab === name ? '' : 'display: none;'}">${name === 'summary' ? summaryHtml : ''}</div>
+                `).join('')}
             `;
 
             modalBody.innerHTML = html;
@@ -2136,17 +2136,20 @@
         }
 
         const debouncedFetch = debounce(fetchData, 50);
+        function scheduleCalculation() {
+            debouncedFetch(++latestRequest);
+        }
 
         // Event listeners - use 'input' for live updates while dragging
         document.querySelectorAll('.controls input[type="range"]').forEach(el => {
-            el.addEventListener('input', debouncedFetch);
+            el.addEventListener('input', scheduleCalculation);
         });
         document.getElementById('plan2_self_assessment').addEventListener('change', () => {
             updateUrlParams();
             fetchData();
         });
         document.querySelectorAll('.controls select').forEach(el => {
-            el.addEventListener('change', fetchData);
+            el.addEventListener('change', () => fetchData());
         });
 
         // Children ages text input
@@ -2155,7 +2158,7 @@
             childrenAgesInput.addEventListener('input', () => {
                 updateChildrenAgesDisplay();
             });
-            childrenAgesInput.addEventListener('change', debouncedFetch);
+            childrenAgesInput.addEventListener('change', scheduleCalculation);
         }
 
         // Download SVG

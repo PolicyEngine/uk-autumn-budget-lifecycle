@@ -18,12 +18,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Inflation forecasts
-# Source: OBR Economic and Fiscal Outlook, November 2025
-# https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/
-# All values from OBR EFO detailed forecast tables (Table 1.7)
-# Long-term assumptions from OBR's long-run equilibrium projections
-CPI_FORECASTS = {
+# Model assumptions for annual CPI changes, keyed by the starting year of
+# each step (e.g. 3.18% from 2025 to 2026). They approximate near-term price
+# growth, converging to 2%.
+CPI_ASSUMPTIONS = {
     2024: 0.0233, 2025: 0.0318, 2026: 0.0193, 2027: 0.0200, 2028: 0.0200, 2029: 0.0200,
 }
 CPI_LONG_TERM = 0.0200
@@ -44,7 +42,10 @@ ADDITIONAL_RATE = 0.45
 PA_TAPER_THRESHOLD = 100_000
 PA_TAPER_RATE = 0.50
 
+# Annual Class 1 Category A parameters. Hold them fixed in the projection.
+# https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027
 NI_PRIMARY_THRESHOLD = 12_570
+NI_SECONDARY_THRESHOLD = 5_000
 NI_UPPER_EARNINGS_LIMIT = 50_270
 NI_MAIN_RATE = 0.08
 NI_HIGHER_RATE = 0.02
@@ -111,33 +112,28 @@ PLAN2_INTEREST_CAPS = (
     (date(2026, 9, 1), date(2027, 9, 1), 0.060),
 )
 
-# Fuel duty rates (£ per litre) - calendar year averages
-# Source: PolicyEngine-UK implementation and fuel-duty-freeze-2025 report
-# https://policyengine.org/uk/research/fuel-duty-freeze-2025
-#
-# Baseline (without Autumn Budget): 5p cut ends Mar 2026, rate returns to 57.95p,
-# then RPI uprating from April 2026 (4.1% in 2026-27, 3.2% in 2027-28, 2.9% thereafter)
-#
-# Reform (Autumn Budget): Freeze at 52.95p until Sep 2026, staggered reversal to 57.95p
-# by Mar 2027, then same RPI uprating from April 2027
-#
-# Using calendar year averages (as per policyengine-uk methodology) to match how
-# PolicyEngine calculates annual impacts. This ensures consistent treatment.
+# Fuel duty rates (£ per litre), comparing the original Autumn Budget 2025
+# schedule with a counterfactual. The 2025 order ran to 22 March 2026.
+# The baseline approximates that expiry and the first RPI increase with one
+# 1 April step. The projected April rates retain the model's RPI assumptions
+# of 4.1% in 2026, 3.2% in 2027 and 2.9% thereafter.
+# https://www.legislation.gov.uk/uksi/2025/228/article/2/made
+# https://www.gov.uk/government/publications/budget-2025-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances
 
-# Baseline rates by calendar year (counterfactual: 5p cut ends Mar 2026)
-# Pre-AB: 5p cut expires Mar 2026, returns to 57.95p, then RPI uprating from Apr 2026
+
+def baseline_fuel_duty_average(year: int, winter_rate: float, april_rate: float) -> float:
+    start = date(year, 1, 1)
+    april = date(year, 4, 1)
+    end = date(year + 1, 1, 1)
+    return (winter_rate * (april - start).days + april_rate * (end - april).days) / (end - start).days
+
+
 FUEL_DUTY_BASELINE = {
     2025: 0.5295,  # 5p cut still in effect (same as reform)
-    # 2026 avg: Jan-Mar at 52.95p (91 days), Apr-Dec at 60.33p (275 days)
-    # 60.33p = 57.95p * 1.041 (RPI uprating)
-    2026: (0.5295 * 91 + 0.6033 * 275) / 366,  # ~0.5849
-    # 2027 avg: Jan-Mar at 60.33p (90 days), Apr-Dec at 62.26p (275 days)
-    # 62.26p = 60.33p * 1.032 (RPI uprating)
-    2027: (0.6033 * 90 + 0.6226 * 275) / 365,  # ~0.6179
-    # 2028 avg: Jan-Mar at 62.26p (91 days), Apr-Dec at 64.06p (275 days)
-    2028: (0.6226 * 91 + 0.6406 * 275) / 366,  # ~0.6361
-    # 2029 avg: Jan-Mar at 64.06p (90 days), Apr-Dec at 65.92p (275 days)
-    2029: (0.6406 * 90 + 0.6592 * 275) / 365,  # ~0.6546
+    2026: baseline_fuel_duty_average(2026, 0.5295, 0.6033),
+    2027: baseline_fuel_duty_average(2027, 0.6033, 0.6226),
+    2028: baseline_fuel_duty_average(2028, 0.6226, 0.6406),
+    2029: baseline_fuel_duty_average(2029, 0.6406, 0.6592),
 }
 
 # Reform rates by calendar year (Autumn Budget policy)
@@ -288,7 +284,7 @@ def calculate_uc_child_element_impact(
     return actual_uc_without_limit - actual_uc_with_limit
 
 
-# Earnings growth plateaus at peak (no decline approaching retirement)
+# Stylised earnings multipliers by age, separate from annual earnings growth.
 EARNINGS_GROWTH_BY_AGE = {
     22: 1.00, 23: 1.05, 24: 1.10, 25: 1.16, 26: 1.22, 27: 1.28, 28: 1.35,
     29: 1.42, 30: 1.50, 31: 1.55, 32: 1.60, 33: 1.65, 34: 1.70, 35: 1.75,
@@ -296,7 +292,7 @@ EARNINGS_GROWTH_BY_AGE = {
     43: 2.06, 44: 2.09, 45: 2.12, 46: 2.14, 47: 2.16, 48: 2.18, 49: 2.19,
     50: 2.20,
 }
-PEAK_EARNINGS_MULTIPLIER = 2.20  # Plateau from age 50 onwards
+PEAK_EARNINGS_MULTIPLIER = 2.20  # Age factor is constant from age 50
 
 
 class ModelInputs(BaseModel):
@@ -313,19 +309,21 @@ class ModelInputs(BaseModel):
             "if it exceeds £2,000. The default uses PAYE employment earnings only."
         ),
     )
+    # The contribution is a nominal amount for 2026–27.
     salary_sacrifice_per_year: float = 5_000
-    rail_spending_per_year: float = 2_000
+    rail_spending_per_year: float = 2_000  # 2024 fare base
+    # Annual investment income is also entered in nominal 2026–27 pounds.
     dividends_per_year: float = 2_000
     savings_interest_per_year: float = 1_500
     property_income_per_year: float = 3_000
-    petrol_spending_per_year: float = 1_500
+    petrol_spending_per_year: float = 1_500  # Fixed spending at the model price
     additional_income_growth_rate: float = 0.01
     # Children ages in 2025 (for two-child limit impact calculation)
     children_ages: list[int] = []
 
 
 def get_cpi(year: int) -> float:
-    return CPI_FORECASTS.get(year, CPI_LONG_TERM)
+    return CPI_ASSUMPTIONS.get(year, CPI_LONG_TERM)
 
 
 def get_rpi(year: int) -> float:
@@ -581,12 +579,16 @@ def salary_sacrifice_breakdown(
 ) -> dict:
     """Split additional NICs on contributions above the nominal relief limit."""
     excess = max(0, salary_sacrifice - SALARY_SACRIFICE_CAP) if policy_active else 0
-    employee_ni_rate = NI_MAIN_RATE if gross_income <= NI_UPPER_EARNINGS_LIMIT else NI_HIGHER_RATE
+    pay_with_excess = gross_income + excess
+    employee_nics_before = calculate_ni(gross_income)
+    employee_nics_after = calculate_ni(pay_with_excess)
+    employer_nics_before = max(0, gross_income - NI_SECONDARY_THRESHOLD) * EMPLOYER_NI_RATE
+    employer_nics_after = max(0, pay_with_excess - NI_SECONDARY_THRESHOLD) * EMPLOYER_NI_RATE
     return {
         "contribution": salary_sacrifice,
         "excess": excess,
-        "employee_nics": excess * employee_ni_rate,
-        "employer_nics": excess * EMPLOYER_NI_RATE,
+        "employee_nics": employee_nics_after - employee_nics_before,
+        "employer_nics": employer_nics_after - employer_nics_before,
     }
 
 
@@ -766,16 +768,16 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             state_pension = 0
             gross_income = employment_income
 
-        # Uprate these inputs from the first model year using the model's CPI path.
-        unearned_cpi_factor = get_cumulative_inflation(base_year, current_year)
-        dividends = inputs.dividends_per_year * unearned_cpi_factor
-        savings_interest = inputs.savings_interest_per_year * unearned_cpi_factor
-        property_income = inputs.property_income_per_year * unearned_cpi_factor
+        # Uprate nominal 2026–27 inputs from 2027–28 onward using the model CPI path.
+        indexed_input_factor = get_cumulative_inflation(base_year, current_year)
+        dividends = inputs.dividends_per_year * indexed_input_factor
+        savings_interest = inputs.savings_interest_per_year * indexed_input_factor
+        property_income = inputs.property_income_per_year * indexed_input_factor
 
         plan2_income = employment_income
         if inputs.plan2_self_assessment:
-            # Regulations 29(4)(c) and 21A(11): if the combined amount exceeds
-            # the limit, use all of it for both repayment and the interest taper.
+            # Regulations 29(4)(c) and 21A(11): compare this tax year's combined
+            # nominal income to the fixed limit before including all of it.
             plan2_income += state_pension
             unearned_income = dividends + savings_interest + property_income
             if unearned_income > PLAN2_UNEARNED_INCOME_LIMIT:
@@ -818,7 +820,7 @@ def run_model(inputs: ModelInputs) -> list[dict]:
         impact_unearned_tax = unearned_tax - unearned_tax_increased
 
         salary_sacrifice = salary_sacrifice_breakdown(
-            0 if is_retired else inputs.salary_sacrifice_per_year * unearned_cpi_factor,
+            0 if is_retired else inputs.salary_sacrifice_per_year * indexed_input_factor,
             employment_income,
             policy_active=current_year >= 2029 and not is_retired,
         )

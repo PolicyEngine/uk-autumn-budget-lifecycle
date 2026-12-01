@@ -424,12 +424,19 @@ def test_self_assessment_includes_all_qualifying_unearned_income_for_payment_and
 def test_self_assessment_excludes_unearned_income_at_the_combined_limit():
     inputs = dict(current_age=22, current_salary=28_350 / (1.05 * 1.01), dividends_per_year=500,
                   savings_interest_per_year=500, plan2_self_assessment=True)
-    at_limit = calculate_api(**inputs, property_income_per_year=1_000)[2026]
+    at_limit_rows = calculate_api(**inputs, property_income_per_year=1_000)
+    at_limit = at_limit_rows[2026]
     above_limit = calculate_api(**inputs, property_income_per_year=1_001)[2026]
     assert at_limit["sl_income"] == pytest.approx(28_350)
     assert at_limit["reform_sl_payment"] == 0
     assert above_limit["sl_income"] == pytest.approx(30_351)
     assert above_limit["reform_sl_payment"] == 87
+
+    # Exactly £2,000 in the 2026–27 input year is excluded. Indexing puts the
+    # same combined income above the fixed nominal limit the following year.
+    indexed = at_limit_rows[2027]
+    wages = inputs["current_salary"] * 1.10 * 1.01**2
+    assert indexed["sl_income"] == pytest.approx(wages + 2_000 * 1.0193)
 
 
 def test_state_pension_enters_the_self_assessment_basis_only():
@@ -439,6 +446,9 @@ def test_state_pension_enters_the_self_assessment_basis_only():
     assessed = calculate_api(**inputs, plan2_self_assessment=True)[2026]
     assert paye["sl_income"] == 0
     assert assessed["sl_income"] == pytest.approx(assessed["state_pension"], abs=0.5)
+    assessed_with_property = calculate_api(**{**inputs, "property_income_per_year": 5_000},
+                                          plan2_self_assessment=True)[2026]
+    assert assessed_with_property["sl_income"] == pytest.approx(assessed["sl_income"] + 5_000)
 
 
 @pytest.mark.parametrize("calculate", [
