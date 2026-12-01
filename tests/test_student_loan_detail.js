@@ -18,11 +18,18 @@ inputs = [
     {"current_age": 22, "current_salary": 40_000 / (1.10 * 1.01**2)},
     {"current_salary": 100_000},
     {},
+    {"petrol_spending_per_year": 1_500},
+    {"current_age": 22, "current_salary": 30_000, "dividends_per_year": 8_500,
+     "savings_interest_per_year": 0, "property_income_per_year": 0},
+    {"current_age": 22, "current_salary": 50_000, "salary_sacrifice_per_year": 0},
+    {"current_age": 18, "current_salary": 50_000},
+    {"current_age": 22, "current_salary": 28_350 / (1.05 * 1.01), "plan2_self_assessment": True,
+     "dividends_per_year": 0, "savings_interest_per_year": 0, "property_income_per_year": 5_000},
 ]
 print(json.dumps([client.post("/calculate", json=i).json()["data"] for i in inputs]))
-`], { cwd: join(root, 'backend'), encoding: 'utf8' });
+`], { cwd: join(root, 'backend'), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
 assert.equal(python.status, 0, python.stderr || String(python.error));
-const [comparison, highIncome, defaults] = JSON.parse(python.stdout);
+const [comparison, highIncome, defaults, fuel, dividends, noSacrifice, younger, assessed] = JSON.parse(python.stdout);
 
 class Element extends EventTarget {
     constructor() {
@@ -76,7 +83,12 @@ const context = vm.createContext({
     window: { location: { search: '', hostname: 'localhost' } },
     document: { getElementById, querySelectorAll: () => [], addEventListener() {} },
     d3: {
-        select() {},
+        select(selector) {
+            if (selector === '#tooltip') {
+                return { style() {}, html: html => { context.tooltipHtml = html; } };
+            }
+        },
+        sum: (values, accessor) => values.reduce((total, value) => total + accessor(value), 0),
         format: () => value => value.toLocaleString('en-GB', { maximumFractionDigits: 0 }),
     },
 });
@@ -90,11 +102,13 @@ function render(row, real = false) {
     return context.panel.innerHTML;
 }
 
-function cells(html, label, { projections = false } = {}) {
+function cells(html, label, { projections = false, difference = false } = {}) {
     for (const [, row] of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
         const values = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, value]) =>
             value.replace('<sup aria-label="Projected">*</sup>', projections ? '*' : ''));
-        if (values[0] === label) return values.slice(1, 3);
+        if (values[0] === label) {
+            return difference ? values[3].replace(/<[^>]*>/g, '') : values.slice(1, 3);
+        }
     }
     assert.fail('Missing row ' + label);
 }
@@ -235,7 +249,7 @@ test('the page labels opening debt and explains the annual repayment and interes
     assert.match(page, /before applying interest to the remaining balance, so a loan paid off that year shows zero interest/);
     assert.match(page, /interest is calculated daily and added monthly/);
     const detail = render(comparison.find(row => row.year === 2027));
-    assert.match(detail, /First due to repay 6 April 2026/);
+    assert.match(detail, /Estimated first repayment due date: 6 April 2026/);
     assert.match(detail, /deducts the full year’s repayment before charging interest/);
 });
 
@@ -252,4 +266,126 @@ test('the Budget copy dates the rail, tax and salary sacrifice measures', () => 
     assert.match(page, /approximates these changes by increasing its calculated unearned-income tax by 5%/);
     assert.match(page, /From 6 April 2029, pension salary sacrifice above £2,000 a year/);
     assert.match(page, /8% in the main band and 2% above the upper earnings limit/);
+});
+
+function inModal(row, tab, real = false) {
+    Object.assign(context, { row, real, tab });
+    vm.runInContext('currentData = [row]; showRealTerms = real; showModal(row.age, tab);', context);
+    return getElementById(`modal-${tab}-panel`).innerHTML;
+}
+
+test('both income-tax freeze end years are reflected and the additional rate is separate', () => {
+    const html = inModal(defaults.find(row => row.year === 2028), 'tax');
+    assert.deepEqual(cells(html, 'Personal allowance'), ['£12,830', '£12,570']);
+    assert.deepEqual(cells(html, 'Higher-rate threshold (with full personal allowance)'), ['£51,330', '£50,270']);
+    assert.deepEqual(cells(html, 'Additional-rate threshold'), ['£125,660', '£125,140']);
+    assert.match(html, /Additional-rate threshold projection/);
+    assert.match(html, /£100,000 plus twice the personal allowance/);
+    assert.match(html, /2028–29 without the extension and 2031–32 with it/);
+    assert.match(html, /taper took effect in 2010–11/);
+});
+
+test('fuel duty displays calendar-year backend rates and duty without deflating the rates', () => {
+    getElementById('petrol_spending_per_year').value = '1500';
+    const label = 'Fuel duty rate (nominal pence per litre)';
+    const first = inModal(fuel.find(row => row.year === 2026), 'fuel-duty');
+    assert.equal(cells(first, label)[1], '53.45p');
+    const row = fuel.find(row => row.year === 2027);
+    const nominal = inModal(row, 'fuel-duty');
+    assert.match(nominal, /January–December calendar-year averages/);
+    assert.deepEqual(cells(nominal, label), ['61.78p', '59.02p']);
+    assert.deepEqual(cells(nominal, 'Total duty paid'), ['£662', '£632']);
+    assert.deepEqual(cells(nominal, 'Annual saving from lower duty'), ['£0', '£30']);
+    const real = inModal(row, 'fuel-duty', true);
+    assert.deepEqual(cells(real, label), ['61.78p', '59.02p']);
+    assert.deepEqual(cells(real, 'Annual saving from lower duty'), ['£0', '£29']);
+});
+
+test('the open unearned-income tab converts the same API tax difference once', () => {
+    getElementById('dividends_per_year').value = '8500';
+    getElementById('savings_interest_per_year').value = '0';
+    getElementById('property_income_per_year').value = '0';
+    const row = dividends.find(row => row.year === 2032);
+    const nominal = inModal(row, 'unearned-income');
+    assert.match(nominal, /2032 \(nominal £\)/);
+    assert.match(nominal, /dividends from 6 April 2026 and on savings and property income from 6 April 2027/);
+    assert.equal(cells(nominal, 'Total unearned income tax', { difference: true }), '+£153');
+    const toggle = getElementById('real-terms-toggle');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    const panel = getElementById('modal-unearned-income-panel');
+    assert.notEqual(panel.style.display, 'none');
+    assert.match(panel.innerHTML, /2032 \(2025 £\)/);
+    const chartCost = vm.runInContext('-getDisplayData()[0].impact_unearned_income_tax', context);
+    assert.equal(cells(panel.innerHTML, 'Total unearned income tax', { difference: true }),
+        `+£${Math.round(chartCost)}`);
+    assert.ok(chartCost > 100);
+});
+
+test('zero salary sacrifice generates zero employee, employer and household costs', () => {
+    getElementById('salary_sacrifice_per_year').value = '0';
+    const row = noSacrifice.find(row => row.year === 2029);
+    for (const real of [false, true]) {
+        const html = inModal(row, 'salary-sacrifice', real);
+        for (const label of ['Additional employee NICs', 'Additional employer NICs', 'Modelled household cost']) {
+            assert.deepEqual(cells(html, label), ['£0', '£0']);
+        }
+        assert.match(html, /pass-through assumption/);
+    }
+});
+
+test('both student loan repayment rows use the chart impact with a cost sign', () => {
+    const row = defaults.find(row => row.year === 2028);
+    for (const [real, expected] of [[false, '+£189'], [true, '+£176']]) {
+        const html = render(row, real);
+        for (const label of ['Annual repayment (9%)', '− Repayment']) {
+            assert.equal(cells(html, label, { difference: true }), expected);
+        }
+        const cash = row.sl_cash_flows.reform;
+        const balance = cash.opening_debt - cash.payment;
+        const displayed = real ? balance / (1.0318 * 1.0193 * 1.02) : balance;
+        assert.equal(cells(html, '= After repayment')[1], '£' + Math.round(displayed).toLocaleString('en-GB'));
+    }
+});
+
+test('the chart tooltip shows reform interest, write-off and a zero closing balance on cancellation', () => {
+    const hover = page.match(/\.on\('mouseover', (function\(event, d\) \{[\s\S]*?\})\)\s*\.on\('mousemove'/)[1];
+    const tooltipRows = (row, real) => {
+        Object.assign(context, { row, real });
+        vm.runInContext(`
+            currentData = [row];
+            showRealTerms = real;
+            (${hover})(null, { ...getDisplayData()[0], bars: [] });
+        `, context);
+        return context.tooltipHtml;
+    };
+    for (const real of [false, true]) {
+        const accrual = comparison.find(row => row.year === 2027);
+        const interest = real ? '2,283' : '2,401';
+        assert.ok(tooltipRows(accrual, real).includes(
+            `Student loan interest accrued (with freeze)</span><span class="tooltip-value">+£${interest}`));
+        const cancellation = defaults.find(row => row.reform_sl_write_off > 0);
+        const html = tooltipRows(cancellation, real);
+        assert.match(html, /Student loan closing balance \(with freeze\)<\/span><span class="tooltip-value">£0/);
+        const writeOff = cells(render(cancellation, real), '− Debt written off')[1];
+        assert.ok(html.includes(`Student loan debt written off (with freeze)</span><span class="tooltip-value">−${writeOff}`));
+        assert.equal(cancellation.impact_sl_threshold_freeze, 0);
+    }
+});
+
+test('the age-19 earnings and age-derived repayment date use distinct labels', () => {
+    const row = younger.find(row => row.age === 19);
+    assert.equal(row.employment_income, 48530);
+    assert.match(page, /can include earnings before age 22/);
+    assert.match(render(row), /Estimated first repayment due date: 6 April 2030/);
+});
+
+test('the Plan 2 income selector is sent to the API and the detail displays assessed income', () => {
+    const selector = getElementById('plan2_self_assessment');
+    selector.checked = true;
+    assert.match(page, /type="checkbox" id="plan2_self_assessment"/);
+    assert.equal(vm.runInContext('getInputs().plan2_self_assessment', context), true);
+    const html = render(assessed[0]);
+    assert.match(html, /Assessed income \(Self Assessment\): £33,350/);
+    assert.deepEqual(cells(html, 'Annual repayment (9%)'), ['£357', '£357']);
 });

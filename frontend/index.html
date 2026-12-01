@@ -510,7 +510,7 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Starting salary in graduation year. Grows with age-based earnings trajectory.">Salary</label>
+                    <label title="Annual employment income at the selected age in 2025. The model projects it using an age-based earnings profile.">Salary</label>
                     <div class="slider-container">
                         <input type="range" id="current_salary" value="30000" min="0" max="200000" step="1000">
                         <span class="slider-value" id="current_salary_value">£30,000</span>
@@ -550,7 +550,13 @@
                 </div>
 
                 <div class="control-group">
-                    <label title="Annual pension contribution via salary sacrifice. Grows with CPI. Cap of £2k from April 2029.">Salary sacrifice</label>
+                    <label for="plan2_self_assessment" title="Includes taxable State Pension and qualifying unearned income in the Plan 2 estimate.">
+                        <input type="checkbox" id="plan2_self_assessment"> Use Self Assessment income for Plan 2
+                    </label>
+                </div>
+
+                <div class="control-group">
+                    <label title="Annual pension contribution via salary sacrifice. Grows with CPI. NIC relief is limited to £2,000 from April 2029.">Salary sacrifice</label>
                     <div class="slider-container">
                         <input type="range" id="salary_sacrifice_per_year" value="2000" min="0" max="10000" step="100">
                         <span class="slider-value" id="salary_sacrifice_per_year_value">£2,000</span>
@@ -631,14 +637,14 @@
 
         <div class="methodology">
             <h2>About this model</h2>
-            <p>This tool estimates the lifetime financial impact of recent UK budget policy changes on a graduate entering the workforce. It models how various reforms affect take-home pay from age 22 until retirement, accounting for earnings growth, tax thresholds, and student loan repayments.</p>
+            <p>This tool estimates the lifetime financial impact of recent UK budget policy changes on a graduate entering the workforce. It projects income and policy impacts from 2026 over the selected lifetime using the household’s age and salary in 2025.</p>
 
             <h3>Policy reforms modelled</h3>
             <ul>
                 <li><strong>Rail fare freeze</strong> — One-year freeze on regulated rail fares in England from March 2026.</li>
                 <li><strong>Fuel duty reform</strong> — Budget 2025 extended the 5p cut through August 2026, then planned to reverse it in stages and resume RPI uprating from April 2027.</li>
                 <li><strong>Income tax threshold freeze</strong> — The personal allowance (£12,570) and higher-rate threshold (£50,270) stay frozen through 5 April 2031.</li>
-                <li><strong>Unearned income tax increase</strong> — The ordinary and upper dividend rates rise by 2 percentage points from 6 April 2026. Separate changes to savings and property income tax rates start on 6 April 2027. The calculator approximates these changes by increasing its calculated unearned-income tax by 5%.</li>
+                <li><strong>Unearned income tax increase</strong> — The ordinary and upper dividend rates rise by 2 percentage points from 6 April 2026. Separate changes to savings and property income tax rates start on 6 April 2027. The calculator approximates these changes by increasing its calculated unearned-income tax by 5% for each affected income type from its policy start date.</li>
                 <li><strong>Salary sacrifice cap</strong> — From 6 April 2029, pension salary sacrifice above £2,000 a year is subject to employee and employer NICs. The model uses employee rates of 8% in the main band and 2% above the upper earnings limit, and an employer rate of 15%.</li>
                 <li><strong>Student loan threshold freeze</strong> — Plan 2 repayment and interest thresholds stay at their 2026–27 levels from 6 April 2027 to 5 April 2030. RPI uprating resumes on 6 April 2030.</li>
             </ul>
@@ -714,12 +720,13 @@
 
             <h3>Assumptions</h3>
             <ul>
-                <li>Graduate starts work at age 22 with the specified starting salary in their graduation year. The model simulates from 2026 onwards (when Autumn Budget policies take effect), so a 2020 graduate would be 28 years old in 2026.</li>
+                <li>Earnings are projected from the salary and age entered for 2025. The simulation begins in 2026 and can include earnings before age 22. For Plan 2 timing, the model assumes a course end at age 22.</li>
                 <li>Earnings grow with age following typical career progression, plateauing at 2.2x starting salary from age 50.</li>
                 <li>CPI inflation follows <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank">OBR forecasts</a> then 2% long-term. After 2029, the model assumes 2.39% RPI for rail fares, plus a 1 percentage point fare uplift, and 2.9% annual growth in fuel duty rates.</li>
                 <li>State pension uses <a href="https://media.quilter.com/search/state-pension-just-15p-shy-of-breaching-tax-allowances-in-2026-forecasts-obr/" target="_blank">OBR projections</a> for 2024-2027 (triple lock applied), then grows at 4% annually — based on OBR's <a href="https://obr.uk/frs/fiscal-risks-and-sustainability-july-2025/" target="_blank">fiscal sustainability analysis</a> showing the triple lock averages ~0.5pp above earnings growth (2% productivity + 2% CPI target ≈ 4% earnings).</li>
                 <li><strong>Plan 2 student loan interest</strong> varies from RPI to RPI plus 3 percentage points as income rises between the thresholds. The 2026–27 tax-year thresholds are £29,385 and £52,885 in nominal pounds. The same thresholds apply during the freeze. The total rate is capped at 6% from 1 September 2026 to 31 August 2027. The model weights rates by days in each tax year. The detail panel marks projected rates and thresholds and explains their sources. <a href="https://www.gov.uk/guidance/how-interest-is-calculated-plan-2" target="_blank">SLC interest guidance</a> and <a href="https://www.legislation.gov.uk/uksi/2026/1175/made" target="_blank">threshold regulations</a>.</li>
                 <li><strong>Plan 2 repayment and write-off</strong> assume a full-time course ending after 6 April of the year the borrower turns 22. Compulsory repayments start the following 6 April, subject to the first Plan 2 repayment year of 2016–17. The model writes off any balance 30 years after the first repayment due date. <a href="https://www.gov.uk/repaying-your-student-loan/when-you-start-repaying" target="_blank">GOV.UK repayment guidance</a> and <a href="https://www.gov.uk/repaying-your-student-loan/when-your-student-loan-gets-written-off-or-cancelled" target="_blank">write-off guidance</a>.</li>
+                <li><strong>Plan 2 income</strong> defaults to PAYE employment earnings. Select Self Assessment to include taxable State Pension and the full amount of taxable dividends, savings interest and property income if their combined annual amount exceeds £2,000. This assumes all such income is within scope and there are no other adjustments. <a href="https://www.gov.uk/hmrc-internal-manuals/collection-of-student-loans-manual/cslm16035" target="_blank">HMRC Self Assessment guidance</a>.</li>
                 <li><strong>Plan 2 balance calculation</strong> starts with the balance you enter at the start of 2026–27. It deducts the full tax year's repayment before applying interest to the remaining balance, so a loan paid off that year shows zero interest. In practice, interest is calculated daily and added monthly. <a href="https://www.legislation.gov.uk/uksi/2009/470/regulation/21A" target="_blank">Repayment Regulations, regulation 21A(6)</a>.</li>
                 <li>Unearned income (dividends, savings interest, property income) grows with CPI to maintain real value.</li>
                 <li>Positive values (green) indicate the reform makes you better off; negative (red) means worse off.</li>
@@ -825,7 +832,7 @@
         // Format value with optional real terms conversion
         function formatValue(value, year) {
             const adjusted = toRealTerms(value, year);
-            return `£${d3.format(',.0f')(adjusted)}`;
+            return `£${d3.format(',.0f')(adjusted === 0 ? 0 : adjusted)}`;
         }
 
         // Get terms suffix for labels
@@ -835,9 +842,9 @@
 
         // Get adjusted data for display (applies real terms conversion if enabled)
         function getDisplayData() {
-            if (!showRealTerms) return currentData;
             return currentData.map(row => {
-                const deflator = getCumulativeInflation(row.year);
+                const deflator = showRealTerms ? getCumulativeInflation(row.year) : 1;
+                const loan = row.sl_cash_flows.reform;
                 const adjusted = { ...row };
                 // Deflate all monetary values for chart display
                 reforms.forEach(r => {
@@ -847,8 +854,8 @@
                 adjusted.baseline_net_income = row.baseline_net_income / deflator;
                 adjusted.income_tax = row.income_tax / deflator;
                 adjusted.national_insurance = row.national_insurance / deflator;
-                adjusted.student_loan_payment = row.student_loan_payment / deflator;
-                adjusted.student_loan_debt_remaining = row.student_loan_debt_remaining / deflator;
+                adjusted.student_loan_payment = loan.payment / deflator;
+                adjusted.student_loan_debt_remaining = loan.closing_debt / deflator;
                 // Note: threshold parameters (baseline_pa, reform_pa, etc.) are NOT deflated here
                 // Detail calculations can use raw nominal values and convert for display
                 return adjusted;
@@ -922,6 +929,9 @@
                     }
                 }
             });
+            if (document.getElementById('plan2_self_assessment').checked) {
+                params.set('plan2_self_assessment', 'true');
+            }
             const newUrl = params.toString()
                 ? `${window.location.pathname}?${params.toString()}`
                 : window.location.pathname;
@@ -930,6 +940,7 @@
 
         function loadFromUrlParams() {
             const params = getUrlParams();
+            document.getElementById('plan2_self_assessment').checked = params.get('plan2_self_assessment') === 'true';
             SLIDER_IDS.forEach(id => {
                 const slider = document.getElementById(id);
                 if (slider) {
@@ -974,6 +985,7 @@
                 retirement_age: parseInt(document.getElementById('retirement_age').value),
                 life_expectancy: parseInt(document.getElementById('life_expectancy').value),
                 student_loan_debt: parseFloat(document.getElementById('student_loan_debt').value),
+                plan2_self_assessment: document.getElementById('plan2_self_assessment').checked,
                 salary_sacrifice_per_year: parseFloat(document.getElementById('salary_sacrifice_per_year').value),
                 rail_spending_per_year: parseFloat(document.getElementById('rail_spending_per_year').value),
                 petrol_spending_per_year: parseFloat(document.getElementById('petrol_spending_per_year').value),
@@ -1000,6 +1012,19 @@
                 console.error('Error fetching data:', error);
                 document.getElementById('chart').innerHTML = '<div class="loading">Error loading data. Is the API running?</div>';
             }
+        }
+
+        function renderLoanTooltipRows(row) {
+            const loan = row.sl_cash_flows.reform;
+            if (loan.opening_debt <= 0) return '';
+            return [
+                ['Student loan repayment', '−', loan.payment],
+                ['Student loan interest accrued', '+', loan.interest],
+                ['Student loan debt written off', '−', loan.write_off],
+                ['Student loan closing balance', '', loan.closing_debt],
+            ].map(([label, sign, amount]) =>
+                `<div class="tooltip-row"><span class="tooltip-label">${label} (with freeze)</span><span class="tooltip-value">${amount > 0 ? sign : ''}${formatValue(amount, row.year)}</span></div>`
+            ).join('');
         }
 
         function renderChart(animate = false) {
@@ -1097,8 +1122,7 @@
                     gross_income: d.gross_income,
                     income_tax: d.income_tax,
                     national_insurance: d.national_insurance,
-                    student_loan_payment: d.student_loan_payment,
-                    student_loan_debt_remaining: d.student_loan_debt_remaining,
+                    sl_cash_flows: d.sl_cash_flows,
                     baseline_net_income: d.baseline_net_income
                 };
             });
@@ -1378,12 +1402,7 @@
                     if (d.national_insurance > 0) {
                         html += `<div class="tooltip-row"><span class="tooltip-label">National insurance</span><span class="tooltip-value">-£${d3.format(',.0f')(d.national_insurance)}</span></div>`;
                     }
-                    if (d.student_loan_payment > 0) {
-                        html += `<div class="tooltip-row"><span class="tooltip-label">Student loan</span><span class="tooltip-value">-£${d3.format(',.0f')(d.student_loan_payment)}</span></div>`;
-                    }
-                    if (d.student_loan_debt_remaining > 0) {
-                        html += `<div class="tooltip-row"><span class="tooltip-label">SL debt remaining</span><span class="tooltip-value">£${d3.format(',.0f')(d.student_loan_debt_remaining)}</span></div>`;
-                    }
+                    html += renderLoanTooltipRows(d);
                     html += `</div>`;
 
                     // Reform impacts section
@@ -1469,143 +1488,6 @@
             return `<span style="font-weight: 600;">${sign}£${d3.format(',.0f')(Math.abs(diff))}</span>`;
         }
 
-        function renderTaxDetailChart(selectedAge) {
-            // Use currentData (nominal values) for consistent tax calculations
-            // Then apply toRealTerms() only for display purposes
-            if (!currentData.length) return;
-
-            const row = currentData.find(d => d.age === selectedAge);
-            const deflator = getCumulativeInflation(row?.year || 2026);
-            if (!row || row.gross_income === 0) {
-                document.getElementById('tax-detail-chart').innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No income at this age (retired)</div>';
-                return;
-            }
-
-            const container = document.getElementById('tax-detail-chart');
-            const income = row.gross_income;
-            const year = row.year;
-
-            // Policy takes effect from 2028 (when original freeze was due to end)
-            if (year < 2028) {
-                container.innerHTML = `<div style="text-align: center; color: #64748b; padding: 40px;">
-                    <div style="font-size: 1.1rem; margin-bottom: 8px;">Policy not yet active</div>
-                    <div style="font-size: 0.85rem;">The threshold freeze extension takes effect from 2028 when the original freeze was due to end. In ${year}, both scenarios are identical.</div>
-                </div>`;
-                return;
-            }
-
-            // Calculate effective PA after taper for both scenarios
-            // Note: Taper threshold is NOT frozen, so it's the same in both scenarios
-            const calcEffectivePA = (pa, taperThreshold) => {
-                if (income > taperThreshold) {
-                    const reduction = Math.min(pa, (income - taperThreshold) * 0.5);
-                    return Math.max(0, pa - reduction);
-                }
-                return pa;
-            };
-
-            const baselineEffectivePA = calcEffectivePA(row.baseline_pa, row.baseline_taper_threshold);
-            const reformEffectivePA = calcEffectivePA(row.reform_pa, row.reform_taper_threshold);
-
-            // Calculate income in each band for each scenario
-            // Note: The basic rate band width is (basicThreshold - nominalPA), NOT (basicThreshold - effectivePA)
-            // This matches how HMRC calculates tax: the band sizes are fixed, only taxable income changes
-            const calcBands = (effectivePA, nominalPA, basicThreshold, additionalThreshold) => {
-                let remaining = income;
-
-                // Tax-free (effective PA after taper)
-                const taxFree = Math.min(remaining, effectivePA);
-                remaining -= taxFree;
-
-                // Basic rate band (20%) - width is based on nominal PA, not effective PA
-                const basicBand = Math.max(0, Math.min(remaining, basicThreshold - nominalPA));
-                remaining -= basicBand;
-
-                // Higher rate band (40%)
-                const higherBand = Math.max(0, Math.min(remaining, additionalThreshold - basicThreshold));
-                remaining -= higherBand;
-
-                // Additional rate band (45%)
-                const additionalBand = Math.max(0, remaining);
-
-                const tax = basicBand * 0.20 + higherBand * 0.40 + additionalBand * 0.45;
-
-                return { taxFree, basicBand, higherBand, additionalBand, tax };
-            };
-
-            const baselineBands = calcBands(baselineEffectivePA, row.baseline_pa, row.baseline_basic_threshold, row.baseline_additional_threshold);
-            const reformBands = calcBands(reformEffectivePA, row.reform_pa, row.reform_basic_threshold, row.reform_additional_threshold);
-
-            // Combined rows with section headers
-            const allRows = [
-                { section: 'Policy parameters (affected by freeze)' },
-                { label: 'Personal allowance', preAB: row.baseline_pa, postAB: row.reform_pa },
-                { label: 'Basic rate threshold', preAB: row.baseline_basic_threshold, postAB: row.reform_basic_threshold },
-                { label: 'Additional rate threshold', preAB: row.baseline_additional_threshold, postAB: row.reform_additional_threshold },
-                { section: 'Tax calculation' },
-                { label: 'Effective personal allowance', preAB: baselineEffectivePA, postAB: reformEffectivePA, note: income > row.baseline_taper_threshold ? `(PA − 50% of income over £100k)` : '' },
-                { label: 'Income taxed at 0%', preAB: baselineBands.taxFree, postAB: reformBands.taxFree },
-                { label: 'Income taxed at 20%', preAB: baselineBands.basicBand, postAB: reformBands.basicBand },
-                { label: 'Income taxed at 40%', preAB: baselineBands.higherBand, postAB: reformBands.higherBand },
-                { label: 'Income taxed at 45%', preAB: baselineBands.additionalBand, postAB: reformBands.additionalBand },
-                { separator: true },
-                { label: 'Total income tax', preAB: baselineBands.tax, postAB: reformBands.tax, highlight: true },
-            ];
-
-            let tableHtml = `
-                <table style="${tableStyle}">
-                    <thead>
-                        <tr>
-                            <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-            `;
-
-            allRows.forEach(r => {
-                if (r.section) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 12px 8px 6px; font-weight: 600; font-size: 0.85rem; color: #475569; background: #f8fafc;">${r.section}</td></tr>`;
-                } else if (r.separator) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 4px;"></td></tr>`;
-                } else {
-                    const preABReal = toRealTerms(r.preAB, year);
-                    const postABReal = toRealTerms(r.postAB, year);
-                    const diff = postABReal - preABReal;
-                    const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
-                    tableHtml += `
-                        <tr style="${rowStyle}">
-                            <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}${r.note ? `<br><span style="font-size: 0.75rem; color: #94a3b8;">${r.note}</span>` : ''}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(preABReal)}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(postABReal)}</td>
-                            <td style="${tdStyle}">${formatDiff(diff)}</td>
-                        </tr>
-                    `;
-                }
-            });
-
-            tableHtml += `</tbody></table>`;
-
-            const termsLabel = getTermsSuffix();
-            let html = `
-                <div style="padding: 20px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <div>
-                            <span style="font-weight: 600; color: #1e293b;">Year ${year}${termsLabel}</span>
-                            <span style="color: #64748b; margin-left: 12px;">Gross income: £${d3.format(',.0f')(toRealTerms(income, year))}</span>
-                        </div>
-                    </div>
-                    ${tableHtml}
-                    <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen through 5 April 2031, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
-                    </div>
-                </div>
-            `;
-            container.innerHTML = html;
-        }
-
         // Student loan detail chart
         function renderStudentLoanDetail(selectedAge, targetContainer = null) {
             const data = currentData;
@@ -1615,12 +1497,15 @@
             const container = targetContainer || document.getElementById('student-loan-detail');
             if (!container) return;
 
-            if (!row || row.baseline_sl_interest === undefined) {
+            if (!row?.sl_cash_flows) {
                 container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">Student loan details are unavailable for this age</div>';
                 return;
             }
 
-            const income = row.gross_income;
+            const income = row.sl_income;
+            const incomeBasis = row.sl_income_basis === 'self_assessment' ? 'Self Assessment' : 'PAYE earnings';
+            const { baseline, reform } = row.sl_cash_flows;
+            const repaymentDifference = -row.impact_sl_threshold_freeze;
             const year = row.year;
             const thresholdProjections = [row.baseline_sl_thresholds_projected, row.reform_sl_thresholds_projected];
             const rateProjections = [row.baseline_sl_interest_rate, row.reform_sl_interest_rate]
@@ -1633,15 +1518,15 @@
                 { label: 'Upper interest threshold', preAB: row.baseline_sl_upper_threshold, postAB: row.reform_sl_upper_threshold, projected: thresholdProjections },
                 { section: 'Repayment calculation' },
                 { label: 'Income above threshold', preAB: Math.max(0, income - row.baseline_sl_threshold), postAB: Math.max(0, income - row.reform_sl_threshold) },
-                { label: 'Annual repayment (9%)', preAB: row.baseline_sl_payment, postAB: row.reform_sl_payment, highlight: true },
+                { label: 'Annual repayment (9%)', preAB: baseline.payment, postAB: reform.payment, difference: repaymentDifference, highlight: true },
                 { section: 'Debt evolution this tax year' },
-                { label: 'Debt at start of year', preAB: row.baseline_sl_opening_debt, postAB: row.reform_sl_opening_debt },
-                { label: '− Repayment', preAB: row.baseline_sl_payment, postAB: row.reform_sl_payment },
-                { label: '= After repayment', preAB: row.baseline_sl_opening_debt - row.baseline_sl_payment, postAB: row.reform_sl_opening_debt - row.reform_sl_payment },
+                { label: 'Debt at start of year', preAB: baseline.opening_debt, postAB: reform.opening_debt },
+                { label: '− Repayment', preAB: baseline.payment, postAB: reform.payment, difference: repaymentDifference },
+                { label: '= After repayment', preAB: baseline.opening_debt - baseline.payment, postAB: reform.opening_debt - reform.payment },
                 { label: 'Annual interest rate', preAB: row.baseline_sl_interest_rate, postAB: row.reform_sl_interest_rate, percent: true, projected: rateProjections },
-                { label: '+ Accrued interest', preAB: row.baseline_sl_interest, postAB: row.reform_sl_interest },
-                { label: '− Debt written off', preAB: row.baseline_sl_write_off, postAB: row.reform_sl_write_off },
-                { label: '= Debt at end of year', preAB: row.baseline_sl_debt, postAB: row.reform_sl_debt, highlight: true },
+                { label: '+ Accrued interest', preAB: baseline.interest, postAB: reform.interest },
+                { label: '− Debt written off', preAB: baseline.write_off, postAB: reform.write_off },
+                { label: '= Debt at end of year', preAB: baseline.closing_debt, postAB: reform.closing_debt, highlight: true },
             ];
 
             const projectionMarker = '<sup aria-label="Projected">*</sup>';
@@ -1665,7 +1550,7 @@
                 } else {
                     const preAB = r.percent ? formatRate(r.preAB) : formatValue(r.preAB, year);
                     const postAB = r.percent ? formatRate(r.postAB) : formatValue(r.postAB, year);
-                    const diff = r.percent ? '—' : formatDiff(toRealTerms(r.postAB - r.preAB, year));
+                    const diff = r.percent ? '—' : formatDiff(toRealTerms(r.difference ?? (r.postAB - r.preAB), year));
                     const diffProjected = !r.percent && r.projected?.some(Boolean);
                     const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
                     tableHtml += `
@@ -1687,8 +1572,8 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                         <div>
                             <span style="font-weight: 600; color: #1e293b;">Tax year ${year}–${String(year + 1).slice(-2)}${termsLabel}</span>
-                            <span style="color: #64748b; margin-left: 12px;">Gross income: £${d3.format(',.0f')(toRealTerms(income, year))}</span>
-                            ${row.sl_repayment_due_year ? `<span style="color: #64748b; margin-left: 12px;">First due to repay 6 April ${row.sl_repayment_due_year}</span>` : ''}
+                            <span style="color: #64748b; margin-left: 12px;">Assessed income (${incomeBasis}): ${formatValue(income, year)}</span>
+                            ${row.sl_repayment_due_year ? `<span style="color: #64748b; margin-left: 12px;">Estimated first repayment due date: 6 April ${row.sl_repayment_due_year}</span>` : ''}
                         </div>
                     </div>
                     ${tableHtml}
@@ -1702,179 +1587,20 @@
             container.innerHTML = html;
         }
 
-        // Salary sacrifice detail chart
-        function renderSalarySacrificeDetail(selectedAge, targetContainer = null) {
-            const data = getDisplayData();
-            if (!data.length) return;
+        function renderSalarySacrificeDetail(selectedAge, container) {
+            const row = currentData.find(d => d.age === selectedAge);
+            if (!row) return;
 
-            const row = data.find(d => d.age === selectedAge);
-            const container = targetContainer || document.getElementById('salary-sacrifice-detail');
-            if (!container) return;
-            const deflator = getCumulativeInflation(row?.year || 2026);
-
-            if (!row || row.gross_income === 0) {
-                container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No income at this age (retired)</div>';
-                return;
-            }
-
-            const postSSIncome = row.gross_income;  // Income after salary sacrifice
-            const year = row.year;
-            const inputs = getInputs();
-            const salarySacrifice = inputs.salary_sacrifice_per_year;
-            const preSSSalary = postSSIncome + salarySacrifice;  // What they'd earn without SS
-
-            // Tax and NI parameters
-            const CAP = 2000;
-            // Economy-wide: £13.8bn excess × 15% = £2.1bn employer NI, spread as 0.16% of all salaries
-            // This is a tiny haircut applied to everyone's salary
-            const ECONOMY_WIDE_HAIRCUT = 0.0016;  // 0.16% per research article
-            const EMPLOYEE_NI_MAIN = 0.08;
-            const EMPLOYEE_NI_HIGHER = 0.02;
-            const NI_PT = 12570;
-            const NI_UEL = 50270;
-            const PA = 12570;
-            const BASIC_RATE = 0.20;
-            const HIGHER_RATE = 0.40;
-            const BASIC_THRESHOLD = 50270;
-
-            // Calculate NI on a given salary
-            const calcNI = (salary) => {
-                if (salary <= NI_PT) return 0;
-                let ni = 0;
-                if (salary > NI_PT) {
-                    const mainBand = Math.min(salary - NI_PT, NI_UEL - NI_PT);
-                    ni += mainBand * EMPLOYEE_NI_MAIN;
-                }
-                if (salary > NI_UEL) {
-                    ni += (salary - NI_UEL) * EMPLOYEE_NI_HIGHER;
-                }
-                return ni;
-            };
-
-            // Calculate income tax on a given salary (after pension contributions)
-            const calcIT = (salary, pensionContrib) => {
-                const taxable = Math.max(0, salary - PA - pensionContrib);
-                let tax = 0;
-                if (taxable > 0) {
-                    const basicBand = Math.min(taxable, BASIC_THRESHOLD - PA);
-                    tax += basicBand * BASIC_RATE;
-                }
-                if (taxable > BASIC_THRESHOLD - PA) {
-                    tax += (taxable - (BASIC_THRESHOLD - PA)) * HIGHER_RATE;
-                }
-                return tax;
-            };
-
-            // Policy takes effect from April 2029
-            const policyActive = year >= 2029;
-
-            if (!policyActive) {
-                container.innerHTML = `<div style="text-align: center; color: #64748b; padding: 40px;">
-                    <div style="font-size: 1.1rem; margin-bottom: 8px;">Policy not yet active</div>
-                    <div style="font-size: 0.85rem;">The salary sacrifice cap takes effect from April 2029. In ${year}, both scenarios are identical.</div>
-                </div>`;
-                return;
-            }
-
-            const excess = Math.max(0, salarySacrifice - CAP);
-            const haircutAmount = preSSSalary * ECONOMY_WIDE_HAIRCUT;
-
-            // Pre-AB: All salary sacrifice, no taxable income from it
-            const preAB_taxableIncome = postSSIncome;
-            const preAB_employeePension = 0;
-            const preAB_IT = calcIT(preAB_taxableIncome, preAB_employeePension);
-            const preAB_NI = calcNI(preAB_taxableIncome);
-            const preAB_totalPension = salarySacrifice;
-
-            // Post-AB: Before 2029, same as Pre-AB. From 2029, excess becomes taxable + employee pension
-            const postAB_ssRemaining = policyActive ? Math.min(salarySacrifice, CAP) : salarySacrifice;
-            const postAB_adjustedSalary = preSSSalary - haircutAmount;
-            const postAB_taxableIncome = postAB_adjustedSalary - postAB_ssRemaining;
-            const postAB_employeePension = excess;  // Full excess redirected to employee pension
-            const postAB_IT = calcIT(postAB_taxableIncome, postAB_employeePension);
-            const postAB_NI = calcNI(postAB_taxableIncome);
-            const postAB_totalPension = postAB_ssRemaining + postAB_employeePension;
-
-            // Calculate net impact
-            const preAB_takeHome = preSSSalary - preAB_IT - preAB_NI - salarySacrifice;
-            const postAB_takeHome = postAB_adjustedSalary - postAB_IT - postAB_NI - postAB_totalPension;
-
-            // Combined rows with section headers
-            const allRows = [
-                { section: 'Income breakdown' },
-                { label: 'Salary (before any pension)', preAB: preSSSalary, postAB: preSSSalary, noFormat: true },
-                { label: '− Employer NI haircut (0.16%)', preAB: 0, postAB: haircutAmount },
-                { label: '− Salary sacrifice (employer pension)', preAB: salarySacrifice, postAB: postAB_ssRemaining },
-                { separator: true },
-                { label: '= Taxable employment income', preAB: preAB_taxableIncome, postAB: postAB_taxableIncome },
-                { section: 'Pension contributions' },
-                { label: 'Employer pension (salary sacrifice)', preAB: salarySacrifice, postAB: postAB_ssRemaining },
-                { label: 'Employee pension contribution', preAB: 0, postAB: postAB_employeePension },
-                { separator: true },
-                { label: '= Total pension contribution', preAB: preAB_totalPension, postAB: postAB_totalPension, noFormat: true },
-                { section: 'Tax & NI' },
-                { label: 'Income tax (after pension relief)', preAB: preAB_IT, postAB: postAB_IT },
-                { label: 'Employee NI', preAB: preAB_NI, postAB: postAB_NI, highlight: true },
-                { section: 'Summary' },
-                { label: 'Take-home pay', preAB: preAB_takeHome, postAB: postAB_takeHome, highlight: true },
-                { label: 'Total pension contribution', preAB: preAB_totalPension, postAB: postAB_totalPension },
+            const { year, salary_sacrifice: pension } = row;
+            const rows = [
+                { label: 'Pension contribution via salary sacrifice', preAB: pension.contribution, postAB: pension.contribution },
+                { label: 'Contribution subject to the new NIC charge', preAB: 0, postAB: pension.excess },
+                { label: 'Additional employee NICs', preAB: 0, postAB: pension.employee_nics },
+                { label: 'Additional employer NICs', preAB: 0, postAB: pension.employer_nics },
+                { label: 'Modelled household cost', preAB: 0, postAB: -row.impact_salary_sacrifice_cap, highlight: true },
             ];
-
-            let tableHtml = `
-                <table style="${tableStyle}">
-                    <thead>
-                        <tr>
-                            <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-            `;
-
-            allRows.forEach(r => {
-                if (r.section) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 12px 8px 6px; font-weight: 600; font-size: 0.85rem; color: #475569; background: #f8fafc;">${r.section}</td></tr>`;
-                } else if (r.separator) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 4px;"></td></tr>`;
-                } else {
-                    const preABReal = toRealTerms(r.preAB, year);
-                    const postABReal = toRealTerms(r.postAB, year);
-                    const diff = postABReal - preABReal;
-                    const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
-                    tableHtml += `
-                        <tr style="${rowStyle}">
-                            <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(preABReal)}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(postABReal)}</td>
-                            <td style="${tdStyle}">${r.noFormat ? '' : formatDiff(diff)}</td>
-                        </tr>
-                    `;
-                }
-            });
-
-            tableHtml += `</tbody></table>`;
-
-            const termsLabel = getTermsSuffix();
-            let html = `
-                <div style="padding: 20px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <div>
-                            <span style="font-weight: 600; color: #1e293b;">Year ${year}${termsLabel}</span>
-                            <span style="color: #64748b; margin-left: 12px;">Pre-SS salary: £${d3.format(',.0f')(toRealTerms(preSSSalary, year))}</span>
-                            <span style="color: #64748b; margin-left: 12px;">Pension contribution: £${d3.format(',.0f')(toRealTerms(salarySacrifice, year))}/yr</span>
-                        </div>
-                    </div>
-
-                    ${tableHtml}
-
-                    <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Pre-AB, all pension via salary sacrifice avoids income tax and NI. Post-AB (from April 2029), only the first £2,000 can use salary sacrifice. Excess above £2,000 becomes taxable employment income and employee pension contribution. You still get income tax relief on the employee contribution, but employee NI is now charged. Employers spread their new NI costs (£2.1bn economy-wide) across all workers as a 0.16% salary reduction.
-                    </div>
-                </div>
-            `;
-            container.innerHTML = html;
+            renderPolicyDetail(container, 'Salary sacrifice', year, rows,
+                'From 6 April 2029 the first £2,000 of annual pension contributions via salary sacrifice retain employee and employer NIC relief. The model attributes all additional employer NICs on this household’s excess contribution to the household as a cost. This is a pass-through assumption.');
         }
 
         // Rail fare detail chart
@@ -2005,302 +1731,80 @@
             container.innerHTML = html;
         }
 
-        // Fuel duty detail chart
-        function renderFuelDutyDetail(selectedAge, targetContainer = null) {
-            const data = getDisplayData();
-            if (!data.length) return;
+        function renderFuelDutyDetail(selectedAge, container) {
+            const row = currentData.find(d => d.age === selectedAge);
+            if (!row) return;
 
-            const row = data.find(d => d.age === selectedAge);
-            const container = targetContainer || document.getElementById('fuel-duty-detail');
-            if (!container) return;
-            const deflator = getCumulativeInflation(row?.year || 2026);
-
-            if (!row || row.gross_income === 0) {
-                container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No income at this age (retired)</div>';
-                return;
-            }
-
-            const year = row.year;
-            const petrolSpending = parseFloat(document.getElementById('petrol_spending_per_year').value);
-
-            // Policy takes effect from 2026
-            if (year < 2026) {
-                container.innerHTML = `<div style="text-align: center; color: #64748b; padding: 40px;">
-                    <div style="font-size: 1.1rem; margin-bottom: 8px;">Policy not yet active</div>
-                    <div style="font-size: 0.85rem;">Fuel duty changes take effect from 2026. In ${year}, there is no impact.</div>
-                </div>`;
-                return;
-            }
-
-            // Fuel duty rates (pence per litre)
-            const UNFROZEN_RATE = 58.0;  // Counterfactual: what it would be if not frozen
-            const AVG_PRICE = 140;  // pence per litre
-
-            let reformRate, rateDescription;
-            if (year === 2026) {
-                // FY 2026-27: phased increases - weighted average
-                reformRate = 54.37;  // (5*52.95 + 3*53.95 + 3*55.95 + 1*57.95) / 12
-                rateDescription = '5p cut extended to Aug, then phased increases (+1p Sep, +2p Dec, +2p Mar)';
-            } else {
-                // FY 2027-28 onwards: full rate of 57.95p
-                reformRate = 57.95;
-                rateDescription = 'Full rate after phased increases complete';
-            }
-
-            // Litres purchased and duty amounts
-            const litres = petrolSpending / (AVG_PRICE / 100);
-            const dutyUnfrozen = litres * (UNFROZEN_RATE / 100);
-            const dutyReform = litres * (reformRate / 100);
-            const saving = dutyUnfrozen - dutyReform;
-
-            const impact = row.impact_fuel_duty_freeze;
-
-            // Combined rows with section headers
-            const allRows = [
-                { section: 'Fuel consumption' },
-                { label: 'Your annual petrol spending', preAB: petrolSpending, postAB: petrolSpending },
-                { label: 'Estimated litres purchased', preAB: litres.toFixed(0), postAB: litres.toFixed(0), isText: true },
-                { section: 'Fuel duty rates' },
-                { label: 'Fuel duty rate (p/litre)', preAB: UNFROZEN_RATE.toFixed(2) + 'p', postAB: reformRate.toFixed(2) + 'p', isText: true },
-                { label: 'Total duty paid', preAB: dutyUnfrozen, postAB: dutyReform },
-                { section: 'Summary' },
-                { label: 'Annual saving from lower duty', preAB: 0, postAB: impact, highlight: true },
+            const { year, fuel_duty: duty } = row;
+            const litres = d3.format(',.0f')(duty.litres);
+            const formatRate = rate => `${(rate * 100).toFixed(2)}p`;
+            const rows = [
+                { label: 'Annual petrol spending', preAB: duty.spending, postAB: duty.spending },
+                { label: 'Estimated litres purchased', preAB: litres, postAB: litres, isText: true },
+                { label: 'Fuel duty rate (nominal pence per litre)', preAB: formatRate(duty.baseline_rate), postAB: formatRate(duty.reform_rate), isText: true },
+                { label: 'Total duty paid', preAB: duty.baseline_duty, postAB: duty.reform_duty, difference: -row.impact_fuel_duty_freeze },
+                { label: 'Annual saving from lower duty', preAB: 0, postAB: row.impact_fuel_duty_freeze, highlight: true },
             ];
-
-            let tableHtml = `
-                <table style="${tableStyle}">
-                    <thead>
-                        <tr>
-                            <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB</th>
-                            <th style="${thStyle} width: 16.67%;">Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-            `;
-
-            allRows.forEach(r => {
-                if (r.section) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 12px 8px 6px; font-weight: 600; font-size: 0.85rem; color: #475569; background: #f8fafc;">${r.section}</td></tr>`;
-                } else if (r.separator) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 4px;"></td></tr>`;
-                } else if (r.isText) {
-                    tableHtml += `
-                        <tr>
-                            <td style="${labelStyle}">${r.label}</td>
-                            <td style="${tdStyle}">${r.preAB}</td>
-                            <td style="${tdStyle}">${r.postAB}</td>
-                            <td style="${tdStyle}">-</td>
-                        </tr>
-                    `;
-                } else {
-                    const preABReal = toRealTerms(r.preAB, year);
-                    const postABReal = toRealTerms(r.postAB, year);
-                    const diff = postABReal - preABReal;
-                    const rowStyle = r.highlight ? 'background: #e0f2fe;' : '';
-                    tableHtml += `
-                        <tr style="${rowStyle}">
-                            <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(preABReal)}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(postABReal)}</td>
-                            <td style="${tdStyle}">${formatDiff(diff)}</td>
-                        </tr>
-                    `;
-                }
-            });
-
-            tableHtml += `</tbody></table>`;
-
-            const termsLabel = getTermsSuffix();
-            const html = `
-                <div style="font-size: 0.95rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                        <div>
-                            <div style="font-size: 1.1rem; font-weight: 600; color: #334155;">Fuel duty reform${termsLabel}</div>
-                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">${rateDescription}</div>
-                        </div>
-                    </div>
-
-                    ${tableHtml}
-
-                    <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> The government extended the 5p fuel duty cut to August 2026, then phased in increases. Compared to an unfrozen baseline of 58p/litre, this results in lower duty payments. The saving depends on how much you drive.
-                    </div>
-                </div>
-            `;
-            container.innerHTML = html;
+            renderPolicyDetail(container, 'Fuel duty reform', year, rows,
+                `Rates are modelled January–December calendar-year averages in nominal pence per litre. Consumption uses a fixed model price of £${duty.price_per_litre.toFixed(2)} per litre. The comparison uses the Budget 2025 schedule, with phased reversal of the 5p cut and planned RPI uprating from April 2027.`);
         }
 
-        // Unearned income tax detail chart
-        function renderUnearnedIncomeDetail(selectedAge) {
-            const data = getDisplayData();
-            if (!data.length) return;
+        function renderUnearnedIncomeDetail(selectedAge, container) {
+            const row = currentData.find(d => d.age === selectedAge);
+            if (!row) return;
 
-            const row = data.find(d => d.age === selectedAge);
-            const container = document.getElementById('unearned-income-detail');
-            const deflator = getCumulativeInflation(row?.year || 2026);
-
-            if (!row || row.gross_income === 0) {
-                container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No income at this age (retired)</div>';
-                return;
-            }
-
-            const year = row.year;
-            const dividends = parseFloat(document.getElementById('dividends_per_year').value);
-            const savingsInterest = parseFloat(document.getElementById('savings_interest_per_year').value);
-            const propertyIncome = parseFloat(document.getElementById('property_income_per_year').value);
-            const grossIncome = row.gross_income;
-
-            // Personal allowance from API - different for baseline vs reform due to threshold freeze
-            const baselinePA = row.baseline_pa;
-            const reformPA = row.reform_pa;
-            const baselineBasicThreshold = row.baseline_basic_threshold;
-            const reformBasicThreshold = row.reform_basic_threshold;
-
-            const totalUnearned = dividends + savingsInterest + propertyIncome;
-
-            // Helper function to calculate unearned income tax
-            function calcUnearnedTax(pa, basicThreshold, applyRateIncrease = false) {
-                const remainingPA = Math.max(0, pa - grossIncome);
-                const totalIncome = grossIncome + totalUnearned;
-                const isHigherRate = totalIncome > basicThreshold;
-
-                const DIVIDEND_ALLOWANCE = 500;
-                const SAVINGS_ALLOWANCE = isHigherRate ? 500 : 1000;
-
-                const dividendRate = isHigherRate ? 0.3375 : 0.0875;
-                const savingsRate = isHigherRate ? 0.40 : 0.20;
-                const propertyRate = isHigherRate ? 0.40 : 0.20;
-
-                // Apply rate increase for post-AB
-                const rateMultiplier = applyRateIncrease ? 1.05 : 1.0;
-
-                let paUsed = 0;
-
-                // Savings interest (uses PA first)
-                const savingsAfterPA = Math.max(0, savingsInterest - Math.max(0, remainingPA - paUsed));
-                paUsed += Math.min(savingsInterest, Math.max(0, remainingPA - paUsed));
-                const taxableSavings = Math.max(0, savingsAfterPA - SAVINGS_ALLOWANCE);
-
-                // Dividends (uses remaining PA)
-                const dividendsAfterPA = Math.max(0, dividends - Math.max(0, remainingPA - paUsed));
-                paUsed += Math.min(dividends, Math.max(0, remainingPA - paUsed));
-                const taxableDividends = Math.max(0, dividendsAfterPA - DIVIDEND_ALLOWANCE);
-
-                // Property income (uses any remaining PA)
-                const propertyAfterPA = Math.max(0, propertyIncome - Math.max(0, remainingPA - paUsed));
-                const taxableProperty = propertyAfterPA;
-
-                return {
-                    remainingPA,
-                    isHigherRate,
-                    taxableSavings,
-                    taxableDividends,
-                    taxableProperty,
-                    savingsTax: taxableSavings * savingsRate * rateMultiplier,
-                    dividendTax: taxableDividends * dividendRate * rateMultiplier,
-                    propertyTax: taxableProperty * propertyRate * rateMultiplier,
-                    totalTax: (taxableSavings * savingsRate + taxableDividends * dividendRate + taxableProperty * propertyRate) * rateMultiplier,
-                    dividendRate,
-                    savingsRate,
-                    propertyRate,
-                    SAVINGS_ALLOWANCE,
-                    DIVIDEND_ALLOWANCE
-                };
-            }
-
-            const preAB = calcUnearnedTax(baselinePA, baselineBasicThreshold, false);
-            const postAB = calcUnearnedTax(reformPA, reformBasicThreshold, true);
-
-            const impact = row.impact_unearned_income_tax;
-
-            const allRows = [
-                { section: 'Your income' },
-                { label: 'Earned income (employment/pension)', preAB: grossIncome, postAB: grossIncome },
-                { label: 'Personal allowance', preAB: baselinePA, postAB: reformPA },
-                { label: 'Remaining PA for unearned income', preAB: preAB.remainingPA, postAB: postAB.remainingPA },
-                { section: 'Unearned income' },
-                { label: 'Savings interest', preAB: savingsInterest, postAB: savingsInterest },
-                { label: 'Dividend income', preAB: dividends, postAB: dividends },
-                { label: 'Property income', preAB: propertyIncome, postAB: propertyIncome },
-                { label: 'Total unearned', preAB: totalUnearned, postAB: totalUnearned },
-                { section: 'Taxable amounts (after PA & allowances)' },
-                { label: 'Taxable savings (after PA & £' + preAB.SAVINGS_ALLOWANCE + ' allowance)', preAB: preAB.taxableSavings, postAB: postAB.taxableSavings },
-                { label: 'Taxable dividends (after PA & £' + preAB.DIVIDEND_ALLOWANCE + ' allowance)', preAB: preAB.taxableDividends, postAB: postAB.taxableDividends },
-                { label: 'Taxable property (after PA)', preAB: preAB.taxableProperty, postAB: postAB.taxableProperty },
-                { section: 'Tax calculation' },
-                { label: 'Rate band', preAB: preAB.isHigherRate ? 'Higher rate' : 'Basic rate', postAB: postAB.isHigherRate ? 'Higher rate' : 'Basic rate', isText: true },
-                { label: 'Tax on savings (' + (preAB.savingsRate * 100) + '% → ' + (postAB.savingsRate * 100 * 1.05).toFixed(1) + '%)', preAB: preAB.savingsTax, postAB: postAB.savingsTax },
-                { label: 'Tax on dividends (' + (preAB.dividendRate * 100).toFixed(2) + '% → ' + (postAB.dividendRate * 100 * 1.05).toFixed(2) + '%)', preAB: preAB.dividendTax, postAB: postAB.dividendTax },
-                { label: 'Tax on property (' + (preAB.propertyRate * 100) + '% → ' + (postAB.propertyRate * 100 * 1.05).toFixed(1) + '%)', preAB: preAB.propertyTax, postAB: postAB.propertyTax },
-                { separator: true },
-                { label: 'Total unearned income tax', preAB: preAB.totalTax, postAB: postAB.totalTax, highlight: true },
-            ];
-
-            const termsSuffix = getTermsSuffix();
-            let tableHtml = `
-                <table style="${tableStyle}">
-                    <thead>
-                        <tr>
-                            <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB${termsSuffix}</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB${termsSuffix}</th>
-                            <th style="${thStyle} width: 16.67%;">Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-            `;
-
-            allRows.forEach(r => {
-                if (r.section) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 12px 8px 6px; font-weight: 600; font-size: 0.85rem; color: #475569; background: #f8fafc;">${r.section}</td></tr>`;
-                } else if (r.separator) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 4px;"></td></tr>`;
-                } else if (r.isText) {
-                    tableHtml += `
-                        <tr>
-                            <td style="${labelStyle}">${r.label}</td>
-                            <td style="${tdStyle}">${r.preAB}</td>
-                            <td style="${tdStyle}">${r.postAB}</td>
-                            <td style="${tdStyle}">-</td>
-                        </tr>
-                    `;
-                } else {
-                    const preABReal = toRealTerms(r.preAB, year);
-                    const postABReal = toRealTerms(r.postAB, year);
-                    const diff = postABReal - preABReal;
-                    const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
-                    tableHtml += `
-                        <tr style="${rowStyle}">
-                            <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(preABReal)}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(postABReal)}</td>
-                            <td style="${tdStyle}">${formatDiff(diff)}</td>
-                        </tr>
-                    `;
-                }
+            const { year, unearned_income_tax: breakdown } = row;
+            const labels = { savings: 'Savings interest', dividends: 'Dividends', property: 'Property income' };
+            const rows = Object.entries(labels).flatMap(([key, label]) => {
+                const source = breakdown[key];
+                return [
+                    { label, preAB: source.income, postAB: source.income },
+                    { label: `${label} subject to tax`, preAB: source.taxable, postAB: source.taxable },
+                    { label: `Tax on ${label.toLowerCase()}`, preAB: source.baseline_tax, postAB: source.reform_tax },
+                ];
             });
+            const sources = Object.values(breakdown);
+            rows.push({
+                label: 'Total unearned income tax',
+                preAB: sources.reduce((sum, source) => sum + source.baseline_tax, 0),
+                postAB: sources.reduce((sum, source) => sum + source.reform_tax, 0),
+                difference: -row.impact_unearned_income_tax,
+                highlight: true,
+            });
+            renderPolicyDetail(container, 'Unearned income tax', year, rows,
+                'The model uses fixed allowances and a single basic or higher rate band for each source. It approximates the Budget changes by adding 5% to its calculated tax on dividends from 6 April 2026 and on savings and property income from 6 April 2027.');
+        }
 
-            tableHtml += `</tbody></table>`;
-
-            const html = `
-                <div style="font-size: 0.95rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                        <div>
-                            <div style="font-size: 1.1rem; font-weight: 600; color: #334155;">Unearned income tax</div>
-                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Modelled 5% increase in calculated tax on dividends, savings and property income</div>
-                        </div>
-                    </div>
-
-                    ${tableHtml}
-
-                    <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> The calculator approximates the Budget’s changes to dividend, savings and property income tax by increasing its calculated tax by 5%. The Budget also extended the personal allowance freeze. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income. ${postAB.remainingPA > 0 ? `With £${d3.format(',.0f')(grossIncome)} earned income, you have £${d3.format(',.0f')(postAB.remainingPA)} PA remaining (vs £${d3.format(',.0f')(preAB.remainingPA)} pre-AB).` : 'Your earned income uses all your PA, so all unearned income is taxable.'} After PA, savings and dividend allowances (£${preAB.SAVINGS_ALLOWANCE}/£${preAB.DIVIDEND_ALLOWANCE}) further reduce taxable amounts.
-                    </div>
+        function renderPolicyDetail(container, title, year, rows, explanation) {
+            const terms = showRealTerms ? '2025 £' : 'nominal £';
+            container.innerHTML = `
+                <div style="padding: 20px;">
+                    <div style="font-weight: 600; color: #1e293b; margin-bottom: 8px;">${title}, ${year} (${terms})</div>
+                    <table style="${tableStyle}">
+                        <thead>
+                            <tr>
+                                <th style="${thStyle} text-align: left; width: 50%;">Item</th>
+                                <th style="${thStyle} width: 16.67%;">Pre-AB</th>
+                                <th style="${thStyle} width: 16.67%;">Post-AB</th>
+                                <th style="${thStyle} width: 16.67%;">Difference</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rows.map(row => {
+                                const value = amount => row.isText ? amount : formatValue(amount, year);
+                                const diff = row.isText ? '—' : formatDiff(toRealTerms(row.difference ?? (row.postAB - row.preAB), year));
+                                return `<tr style="${row.highlight ? 'background: #f8fafc;' : ''}">
+                                    <td style="${labelStyle}">${row.label}</td>
+                                    <td style="${tdStyle}">${value(row.preAB)}</td>
+                                    <td style="${tdStyle}">${value(row.postAB)}</td>
+                                    <td style="${tdStyle}">${diff}</td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                    <p style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">${explanation}</p>
                 </div>
             `;
-            container.innerHTML = html;
         }
 
         const tooltip = d3.select('#tooltip');
@@ -2474,16 +1978,16 @@
                     renderStudentLoanDetailToContainer(age, container);
                     break;
                 case 'salary-sacrifice':
-                    renderSalarySacrificeDetailToContainer(age, container);
+                    renderSalarySacrificeDetail(age, container);
                     break;
                 case 'rail-fare':
                     renderRailFareDetailToContainer(age, container);
                     break;
                 case 'fuel-duty':
-                    renderFuelDutyDetailToContainer(age, container);
+                    renderFuelDutyDetail(age, container);
                     break;
                 case 'unearned-income':
-                    renderUnearnedIncomeDetailToContainer(age, container);
+                    renderUnearnedIncomeDetail(age, container);
                     break;
             }
         }
@@ -2530,7 +2034,8 @@
                 remaining -= taxFree;
                 const basicBand = Math.max(0, Math.min(remaining, basicThreshold - nominalPA));
                 remaining -= basicBand;
-                const higherBand = Math.max(0, Math.min(remaining, additionalThreshold - basicThreshold));
+                const basicLimit = basicThreshold - nominalPA;
+                const higherBand = Math.max(0, Math.min(remaining, additionalThreshold - basicLimit));
                 remaining -= higherBand;
                 const additionalBand = Math.max(0, remaining);
                 const tax = basicBand * 0.20 + higherBand * 0.40 + additionalBand * 0.45;
@@ -2543,8 +2048,9 @@
             const allRows = [
                 { section: 'Policy parameters (affected by freeze)' },
                 { label: 'Personal allowance', preAB: row.baseline_pa, postAB: row.reform_pa },
-                { label: 'Basic rate threshold', preAB: row.baseline_basic_threshold, postAB: row.reform_basic_threshold },
-                { label: 'Additional rate threshold', preAB: row.baseline_additional_threshold, postAB: row.reform_additional_threshold },
+                { label: 'Higher-rate threshold (with full personal allowance)', preAB: row.baseline_basic_threshold, postAB: row.reform_basic_threshold },
+                { section: 'Additional-rate threshold projection' },
+                { label: 'Additional-rate threshold', preAB: row.baseline_additional_threshold, postAB: row.reform_additional_threshold },
                 { section: 'Tax calculation' },
                 { label: 'Effective personal allowance', preAB: baselineEffectivePA, postAB: reformEffectivePA, note: income > row.baseline_taper_threshold ? `(PA − 50% of income over £100k)` : '' },
                 { label: 'Income taxed at 0%', preAB: baselineBands.taxFree, postAB: reformBands.taxFree },
@@ -2602,7 +2108,7 @@
                     </div>
                     ${tableHtml}
                     <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> Pre-AB, PA/basic/additional thresholds would rise with CPI from 2028. Post-AB, they remain frozen through 5 April 2031, then rise with CPI. The PA taper threshold (£100k) is never uprated - it's been fixed since 2009.
+                        <strong>How it works:</strong> The model projects CPI increases to the personal allowance and basic-rate limit from 2028–29 without the extension and 2031–32 with it. It uses its annual CPI path as a proxy for September CPI and rounds the allowance up to £10 and the basic-rate limit up to £100. The additional-rate threshold is £125,140 through 5 April 2031 with the extension. Its projection follows the statutory formula of £100,000 plus twice the personal allowance. The £100,000 personal allowance taper took effect in 2010–11 and is held fixed.
                     </div>
                 </div>
             `;
@@ -2612,176 +2118,8 @@
             renderStudentLoanDetail(selectedAge, container);
         }
 
-        function renderSalarySacrificeDetailToContainer(selectedAge, container) {
-            renderSalarySacrificeDetail(selectedAge, container);
-        }
-
         function renderRailFareDetailToContainer(selectedAge, container) {
             renderRailFareDetail(selectedAge, container);
-        }
-
-        function renderFuelDutyDetailToContainer(selectedAge, container) {
-            renderFuelDutyDetail(selectedAge, container);
-        }
-
-        function renderUnearnedIncomeDetailToContainer(selectedAge, container) {
-            const data = getDisplayData();
-            if (!data.length) return;
-
-            const row = data.find(d => d.age === selectedAge);
-            if (!row || row.gross_income === 0) {
-                container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No income at this age (retired)</div>';
-                return;
-            }
-
-            const year = row.year;
-            const dividends = parseFloat(document.getElementById('dividends_per_year').value);
-            const savingsInterest = parseFloat(document.getElementById('savings_interest_per_year').value);
-            const propertyIncome = parseFloat(document.getElementById('property_income_per_year').value);
-            const grossIncome = row.gross_income;
-
-            const baselinePA = row.baseline_pa;
-            const reformPA = row.reform_pa;
-            const baselineBasicThreshold = row.baseline_basic_threshold;
-            const reformBasicThreshold = row.reform_basic_threshold;
-
-            const totalUnearned = dividends + savingsInterest + propertyIncome;
-
-            if (totalUnearned === 0) {
-                container.innerHTML = '<div style="text-align: center; color: #64748b; padding: 40px;">No unearned income - set dividends, savings interest, or property income above to see impact</div>';
-                return;
-            }
-
-            function calcUnearnedTax(pa, basicThreshold, applyRateIncrease = false) {
-                const remainingPA = Math.max(0, pa - grossIncome);
-                const totalIncome = grossIncome + totalUnearned;
-                const isHigherRate = totalIncome > basicThreshold;
-
-                const DIVIDEND_ALLOWANCE = 500;
-                const SAVINGS_ALLOWANCE = isHigherRate ? 500 : 1000;
-
-                const dividendRate = isHigherRate ? 0.3375 : 0.0875;
-                const savingsRate = isHigherRate ? 0.40 : 0.20;
-                const propertyRate = isHigherRate ? 0.40 : 0.20;
-
-                const rateMultiplier = applyRateIncrease ? 1.05 : 1.0;
-
-                let paUsed = 0;
-                const savingsAfterPA = Math.max(0, savingsInterest - Math.max(0, remainingPA - paUsed));
-                paUsed += Math.min(savingsInterest, Math.max(0, remainingPA - paUsed));
-                const taxableSavings = Math.max(0, savingsAfterPA - SAVINGS_ALLOWANCE);
-
-                const dividendsAfterPA = Math.max(0, dividends - Math.max(0, remainingPA - paUsed));
-                paUsed += Math.min(dividends, Math.max(0, remainingPA - paUsed));
-                const taxableDividends = Math.max(0, dividendsAfterPA - DIVIDEND_ALLOWANCE);
-
-                const propertyAfterPA = Math.max(0, propertyIncome - Math.max(0, remainingPA - paUsed));
-                const taxableProperty = propertyAfterPA;
-
-                return {
-                    remainingPA,
-                    isHigherRate,
-                    taxableSavings,
-                    taxableDividends,
-                    taxableProperty,
-                    savingsTax: taxableSavings * savingsRate * rateMultiplier,
-                    dividendTax: taxableDividends * dividendRate * rateMultiplier,
-                    propertyTax: taxableProperty * propertyRate * rateMultiplier,
-                    totalTax: (taxableSavings * savingsRate + taxableDividends * dividendRate + taxableProperty * propertyRate) * rateMultiplier,
-                    dividendRate,
-                    savingsRate,
-                    propertyRate,
-                    SAVINGS_ALLOWANCE,
-                    DIVIDEND_ALLOWANCE
-                };
-            }
-
-            const preAB = calcUnearnedTax(baselinePA, baselineBasicThreshold, false);
-            const postAB = calcUnearnedTax(reformPA, reformBasicThreshold, true);
-
-            const allRows = [
-                { section: 'Your income' },
-                { label: 'Earned income (employment/pension)', preAB: grossIncome, postAB: grossIncome },
-                { label: 'Personal allowance', preAB: baselinePA, postAB: reformPA },
-                { label: 'Remaining PA for unearned income', preAB: preAB.remainingPA, postAB: postAB.remainingPA },
-                { section: 'Unearned income' },
-                { label: 'Savings interest', preAB: savingsInterest, postAB: savingsInterest },
-                { label: 'Dividend income', preAB: dividends, postAB: dividends },
-                { label: 'Property income', preAB: propertyIncome, postAB: propertyIncome },
-                { label: 'Total unearned', preAB: totalUnearned, postAB: totalUnearned },
-                { section: 'Taxable amounts (after PA & allowances)' },
-                { label: 'Taxable savings (after PA & £' + preAB.SAVINGS_ALLOWANCE + ' allowance)', preAB: preAB.taxableSavings, postAB: postAB.taxableSavings },
-                { label: 'Taxable dividends (after PA & £' + preAB.DIVIDEND_ALLOWANCE + ' allowance)', preAB: preAB.taxableDividends, postAB: postAB.taxableDividends },
-                { label: 'Taxable property (after PA)', preAB: preAB.taxableProperty, postAB: postAB.taxableProperty },
-                { section: 'Tax calculation' },
-                { label: 'Rate band', preAB: preAB.isHigherRate ? 'Higher rate' : 'Basic rate', postAB: postAB.isHigherRate ? 'Higher rate' : 'Basic rate', isText: true },
-                { label: 'Tax on savings (' + (preAB.savingsRate * 100) + '% → ' + (postAB.savingsRate * 100 * 1.05).toFixed(1) + '%)', preAB: preAB.savingsTax, postAB: postAB.savingsTax },
-                { label: 'Tax on dividends (' + (preAB.dividendRate * 100).toFixed(2) + '% → ' + (postAB.dividendRate * 100 * 1.05).toFixed(2) + '%)', preAB: preAB.dividendTax, postAB: postAB.dividendTax },
-                { label: 'Tax on property (' + (preAB.propertyRate * 100) + '% → ' + (postAB.propertyRate * 100 * 1.05).toFixed(1) + '%)', preAB: preAB.propertyTax, postAB: postAB.propertyTax },
-                { separator: true },
-                { label: 'Total unearned income tax', preAB: preAB.totalTax, postAB: postAB.totalTax, highlight: true },
-            ];
-
-            const termsSuffix = getTermsSuffix();
-            let tableHtml = `
-                <table style="${tableStyle}">
-                    <thead>
-                        <tr>
-                            <th style="${thStyle} text-align: left; width: 50%;">Item</th>
-                            <th style="${thStyle} width: 16.67%;">Pre-AB${termsSuffix}</th>
-                            <th style="${thStyle} width: 16.67%;">Post-AB${termsSuffix}</th>
-                            <th style="${thStyle} width: 16.67%;">Difference</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-            `;
-
-            allRows.forEach(r => {
-                if (r.section) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 12px 8px 6px; font-weight: 600; font-size: 0.85rem; color: #475569; background: #f8fafc;">${r.section}</td></tr>`;
-                } else if (r.separator) {
-                    tableHtml += `<tr><td colspan="4" style="padding: 4px;"></td></tr>`;
-                } else if (r.isText) {
-                    tableHtml += `
-                        <tr>
-                            <td style="${labelStyle}">${r.label}</td>
-                            <td style="${tdStyle}">${r.preAB}</td>
-                            <td style="${tdStyle}">${r.postAB}</td>
-                            <td style="${tdStyle}">-</td>
-                        </tr>
-                    `;
-                } else {
-                    const preABReal = toRealTerms(r.preAB, year);
-                    const postABReal = toRealTerms(r.postAB, year);
-                    const diff = postABReal - preABReal;
-                    const rowStyle = r.highlight ? 'background: #fef2f2;' : '';
-                    tableHtml += `
-                        <tr style="${rowStyle}">
-                            <td style="${labelStyle} ${r.highlight ? 'font-weight: 600; color: #1e293b;' : ''}">${r.label}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(preABReal)}</td>
-                            <td style="${tdStyle}">£${d3.format(',.0f')(postABReal)}</td>
-                            <td style="${tdStyle}">${formatDiff(diff)}</td>
-                        </tr>
-                    `;
-                }
-            });
-
-            tableHtml += `</tbody></table>`;
-
-            container.innerHTML = `
-                <div style="font-size: 0.95rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                        <div>
-                            <div style="font-size: 1.1rem; font-weight: 600; color: #334155;">Unearned income tax</div>
-                            <div style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Modelled 5% increase in calculated tax on dividends, savings and property income</div>
-                        </div>
-                    </div>
-                    ${tableHtml}
-                    <div style="margin-top: 16px; font-size: 0.8rem; color: #64748b;">
-                        <strong>How it works:</strong> The calculator approximates the Budget’s changes to dividend, savings and property income tax by increasing its calculated tax by 5%. The Budget also extended the personal allowance freeze. Pre-AB, the PA would be £${d3.format(',.0f')(baselinePA)}; post-AB it's frozen at £${d3.format(',.0f')(reformPA)}. Your PA is first used by earned income; any remainder shelters unearned income.
-                    </div>
-                </div>
-            `;
         }
 
         // Debounce function for smoother slider interaction
@@ -2802,6 +2140,10 @@
         // Event listeners - use 'input' for live updates while dragging
         document.querySelectorAll('.controls input[type="range"]').forEach(el => {
             el.addEventListener('input', debouncedFetch);
+        });
+        document.getElementById('plan2_self_assessment').addEventListener('change', () => {
+            updateUrlParams();
+            fetchData();
         });
         document.querySelectorAll('.controls select').forEach(el => {
             el.addEventListener('change', fetchData);

@@ -1,11 +1,12 @@
 """FastAPI backend for lifetime tax model."""
 
 from datetime import date
+from math import ceil
 from typing import NamedTuple
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 app = FastAPI(title="Lifetime tax model")
 
@@ -34,7 +35,8 @@ RPI_LONG_TERM = 0.0239
 
 # Policy parameters
 PERSONAL_ALLOWANCE = 12_570
-BASIC_RATE_THRESHOLD = 50_270
+BASIC_RATE_LIMIT = 37_700
+BASIC_RATE_THRESHOLD = PERSONAL_ALLOWANCE + BASIC_RATE_LIMIT
 HIGHER_RATE_THRESHOLD = 125_140
 BASIC_RATE = 0.20
 HIGHER_RATE = 0.40
@@ -49,6 +51,7 @@ NI_HIGHER_RATE = 0.02
 EMPLOYER_NI_RATE = 0.15  # From April 2025
 
 STUDENT_LOAN_RATE = 0.09
+PLAN2_UNEARNED_INCOME_LIMIT = 2_000
 STUDENT_LOAN_FORGIVENESS_YEARS = 30
 STUDENT_LOAN_INTEREST_ADDITIONAL_RATE = 0.03
 
@@ -64,6 +67,7 @@ PLAN2_THRESHOLDS = {
     2025: (28_470, 51_245),  # From 6 April 2025 (DfE terms)
     2026: (29_385, 52_885),  # From 6 April 2026 (DfE announcement)
 }
+PLAN2_FIRST_SUPPORTED_YEAR = min(PLAN2_THRESHOLDS)
 PLAN2_LAST_FROZEN_YEAR = 2029
 
 # Twelve-month RPI changes to March, in basis points. These are also the
@@ -301,6 +305,14 @@ class ModelInputs(BaseModel):
     retirement_age: int = 67
     life_expectancy: int = 85
     student_loan_debt: float = 50_000
+    plan2_self_assessment: bool = Field(
+        default=False,
+        description=(
+            "Use annual Self Assessment income for Plan 2. Assumes the entered property "
+            "income, dividends and interest are within scope. Their full total is included "
+            "if it exceeds £2,000. The default uses PAYE employment earnings only."
+        ),
+    )
     salary_sacrifice_per_year: float = 5_000
     rail_spending_per_year: float = 2_000
     dividends_per_year: float = 2_000
@@ -357,11 +369,11 @@ def calculate_income_tax(gross_income: float) -> float:
     taxable = max(0, gross_income - pa)
     tax = 0
     if taxable > 0:
-        basic_band = min(taxable, BASIC_RATE_THRESHOLD - PERSONAL_ALLOWANCE)
+        basic_band = min(taxable, BASIC_RATE_LIMIT)
         tax += basic_band * BASIC_RATE
         taxable -= basic_band
     if taxable > 0:
-        higher_band = min(taxable, HIGHER_RATE_THRESHOLD - BASIC_RATE_THRESHOLD)
+        higher_band = min(taxable, HIGHER_RATE_THRESHOLD - BASIC_RATE_LIMIT)
         tax += higher_band * HIGHER_RATE
         taxable -= higher_band
     if taxable > 0:
@@ -393,8 +405,10 @@ def get_student_loan_interest_thresholds(year: int, *, is_reform: bool = True) -
     Both thresholds rise annually with March RPI except during statutory freezes.
     The reform freezes the 2026–27 thresholds until 5 April 2030.
     """
-    first_year, last_year = min(PLAN2_THRESHOLDS), max(PLAN2_THRESHOLDS)
-    lower, upper = PLAN2_THRESHOLDS[min(max(year, first_year), last_year)]
+    if year < PLAN2_FIRST_SUPPORTED_YEAR:
+        raise ValueError(f"Plan 2 tax years before {PLAN2_FIRST_SUPPORTED_YEAR} are unsupported")
+    last_year = max(PLAN2_THRESHOLDS)
+    lower, upper = PLAN2_THRESHOLDS[min(year, last_year)]
     # SI 2026/1175 suspends uprating through the tax year ending 5 April 2030.
     anchor_year = PLAN2_LAST_FROZEN_YEAR if is_reform else last_year
     for tax_year in range(anchor_year + 1, year + 1):
@@ -412,6 +426,8 @@ def get_student_loan_interest_rate(
     *, before_repayment_due: bool = False,
 ) -> float:
     """Day-weight the applicable capped rates over the Plan 2 tax year."""
+    if year < PLAN2_FIRST_SUPPORTED_YEAR:
+        raise ValueError(f"Plan 2 tax years before {PLAN2_FIRST_SUPPORTED_YEAR} are unsupported")
     lower, upper = thresholds if thresholds is not None else get_student_loan_interest_thresholds(year)
     taper = min(1.0, max(0.0, (gross_income - lower) / (upper - lower)))
     if before_repayment_due:
@@ -443,6 +459,8 @@ def calculate_student_loan(
     thresholds: tuple[int, int] | None = None,
 ) -> StudentLoanYear:
     """Apply annual repayment, interest and any write-off to an opening balance."""
+    if year < PLAN2_FIRST_SUPPORTED_YEAR:
+        raise ValueError(f"Plan 2 tax years before {PLAN2_FIRST_SUPPORTED_YEAR} are unsupported")
     if remaining_debt <= 0:
         return StudentLoanYear(0, 0)
     if year >= repayment_due_year + STUDENT_LOAN_FORGIVENESS_YEARS:
@@ -486,36 +504,27 @@ def get_fuel_duty_rate(year: int, is_reform: bool) -> float:
     return last_rate * ((1 + FUEL_DUTY_RPI_LONG_TERM) ** years_ahead)
 
 
-def calculate_fuel_duty_impact(petrol_spending: float, year: int) -> float:
-    """Calculate savings from fuel duty freeze/reform vs baseline (counterfactual).
-
-    The Autumn Budget extends the 5p cut with staggered reversal. Without the Budget,
-    the 5p cut would have ended in March 2026, returning rates to 57.95p with RPI
-    uprating from April 2026.
-
-    Impact = what you'd pay under baseline - what you pay under reform
-    Positive value = savings (lower fuel costs)
-
-    Args:
-        petrol_spending: Annual petrol spending in £
-        year: Calendar year
-
-    Returns:
-        Annual savings from the policy (positive = benefit)
-    """
-    if year < 2026:
-        # No difference before policy diverges
-        return 0
-
+def fuel_duty_breakdown(petrol_spending: float, year: int) -> dict:
+    """Calculate the Budget 2025 fuel duty comparison at fixed annual consumption."""
+    litres = petrol_spending / AVG_PETROL_PRICE_PER_LITRE
     baseline_rate = get_fuel_duty_rate(year, is_reform=False)
     reform_rate = get_fuel_duty_rate(year, is_reform=True)
+    return {
+        "spending": petrol_spending,
+        "litres": litres,
+        "price_per_litre": AVG_PETROL_PRICE_PER_LITRE,
+        "baseline_rate": baseline_rate,
+        "reform_rate": reform_rate,
+        "baseline_duty": litres * baseline_rate,
+        "reform_duty": litres * reform_rate,
+    }
 
-    # Fuel duty is embedded in the petrol price
-    # Savings = (baseline_rate - reform_rate) * litres consumed
-    # litres = petrol_spending / price_per_litre
-    litres = petrol_spending / AVG_PETROL_PRICE_PER_LITRE
 
-    return (baseline_rate - reform_rate) * litres
+def calculate_fuel_duty_impact(petrol_spending: float, year: int) -> float:
+    if year < 2026:
+        return 0
+    duty = fuel_duty_breakdown(petrol_spending, year)
+    return duty["baseline_duty"] - duty["reform_duty"]
 
 
 def calculate_rail_impact(rail_spending_base: float, current_year: int, base_year: int = 2024) -> float:
@@ -567,72 +576,63 @@ def calculate_rail_impact(rail_spending_base: float, current_year: int, base_yea
     return preAB_spending - postAB_spending
 
 
-def calculate_salary_sacrifice_impact(salary_sacrifice: float, gross_income: float) -> float:
-    """Calculate impact of salary sacrifice cap.
-
-    Under the reform, employee and employer NICs are charged on pension contributions
-    above the cap. This is a cost to the employee (reduced take-home or pension value).
-    """
-    excess = max(0, salary_sacrifice - SALARY_SACRIFICE_CAP)
-    if excess == 0:
-        return 0
-    # Employee NI rate depends on income level
+def salary_sacrifice_breakdown(
+    salary_sacrifice: float, gross_income: float, *, policy_active: bool
+) -> dict:
+    """Split additional NICs on contributions above the nominal relief limit."""
+    excess = max(0, salary_sacrifice - SALARY_SACRIFICE_CAP) if policy_active else 0
     employee_ni_rate = NI_MAIN_RATE if gross_income <= NI_UPPER_EARNINGS_LIMIT else NI_HIGHER_RATE
-    # Total NICs charged on excess pension contribution
-    return excess * (employee_ni_rate + EMPLOYER_NI_RATE)
+    return {
+        "contribution": salary_sacrifice,
+        "excess": excess,
+        "employee_nics": excess * employee_ni_rate,
+        "employer_nics": excess * EMPLOYER_NI_RATE,
+    }
+
+
+def calculate_salary_sacrifice_impact(salary_sacrifice: float, gross_income: float) -> float:
+    costs = salary_sacrifice_breakdown(salary_sacrifice, gross_income, policy_active=True)
+    return costs["employee_nics"] + costs["employer_nics"]
+
+
+def unearned_income_tax_breakdown(
+    dividends: float, savings_interest: float, property_income: float,
+    gross_income: float, year: int,
+) -> dict:
+    """Allocate the model's fixed allowances and apply its 5% proxy on policy dates."""
+    remaining_pa = max(0, PERSONAL_ALLOWANCE - gross_income)
+    higher_rate = gross_income + dividends + savings_interest + property_income > BASIC_RATE_THRESHOLD
+    savings_allowance = SAVINGS_ALLOWANCE_HIGHER if higher_rate else SAVINGS_ALLOWANCE_BASIC
+    dividend_rate = 0.3375 if higher_rate else 0.0875
+    savings_rate = HIGHER_RATE if higher_rate else BASIC_RATE
+
+    # Keep the model's existing order for using remaining personal allowance.
+    savings_after_pa = max(0, savings_interest - remaining_pa)
+    pa_after_savings = max(0, remaining_pa - savings_interest)
+    dividends_after_pa = max(0, dividends - pa_after_savings)
+    property_after_pa = max(0, property_income - max(0, pa_after_savings - dividends))
+
+    details = {}
+    for name, income, taxable, rate, first_year in (
+        ("dividends", dividends, max(0, dividends_after_pa - DIVIDEND_ALLOWANCE), dividend_rate, 2026),
+        ("savings", savings_interest, max(0, savings_after_pa - savings_allowance), savings_rate, 2027),
+        ("property", property_income, property_after_pa, savings_rate, 2027),
+    ):
+        tax = taxable * rate
+        details[name] = {
+            "income": income,
+            "taxable": taxable,
+            "baseline_tax": tax,
+            "reform_tax": tax * 1.05 if year >= first_year else tax,
+        }
+    return details
 
 
 def calculate_unearned_income_tax(dividends: float, savings_interest: float, property_income: float,
-                                   gross_income: float, increased_tax: bool = False) -> float:
-    """Calculate tax on unearned income (dividends, savings, property).
-
-    Personal allowance is applied first to earned income, then any remaining
-    allowance reduces unearned income. Order of taxation: savings interest,
-    then dividends, then property income.
-    """
-    # Calculate remaining personal allowance after earned income
-    remaining_pa = max(0, PERSONAL_ALLOWANCE - gross_income)
-
-    # Total unearned income
-    total_unearned = dividends + savings_interest + property_income
-
-    # If personal allowance covers all unearned income, no tax
-    if remaining_pa >= total_unearned:
-        return 0.0
-
-    # Determine tax rates based on total income (earned + unearned)
-    total_income = gross_income + total_unearned
-    if total_income > BASIC_RATE_THRESHOLD:
-        savings_allowance = SAVINGS_ALLOWANCE_HIGHER
-        dividend_rate = 0.3375
-        savings_rate = HIGHER_RATE
-    else:
-        savings_allowance = SAVINGS_ALLOWANCE_BASIC
-        dividend_rate = 0.0875
-        savings_rate = BASIC_RATE
-
-    # Apply remaining PA to unearned income (savings first, then dividends, then property)
-    # Reduce each income type by the PA used
-    pa_used = 0
-
-    # Savings interest (taxed first, benefits from starting rate band)
-    savings_after_pa = max(0, savings_interest - max(0, remaining_pa - pa_used))
-    pa_used += min(savings_interest, max(0, remaining_pa - pa_used))
-    taxable_savings = max(0, savings_after_pa - savings_allowance)
-
-    # Dividends (taxed next)
-    dividends_after_pa = max(0, dividends - max(0, remaining_pa - pa_used))
-    pa_used += min(dividends, max(0, remaining_pa - pa_used))
-    taxable_dividends = max(0, dividends_after_pa - DIVIDEND_ALLOWANCE)
-
-    # Property income (taxed last)
-    property_after_pa = max(0, property_income - max(0, remaining_pa - pa_used))
-    taxable_property = property_after_pa
-
-    tax = taxable_dividends * dividend_rate + taxable_savings * savings_rate + taxable_property * savings_rate
-    if increased_tax:
-        tax *= 1.05
-    return tax
+                                  gross_income: float, increased_tax: bool = False) -> float:
+    year = 2027 if increased_tax else 2025
+    details = unearned_income_tax_breakdown(dividends, savings_interest, property_income, gross_income, year)
+    return sum(source["reform_tax"] for source in details.values())
 
 
 def calculate_scenario(
@@ -642,6 +642,7 @@ def calculate_scenario(
     remaining_debt: float,
     *,
     is_reform: bool,
+    plan2_income: float | None = None,
 ) -> dict:
     """Calculate all tax/benefit values for a single policy scenario.
 
@@ -651,31 +652,27 @@ def calculate_scenario(
         repayment_due_year: Tax year when the borrower first becomes liable to repay
         remaining_debt: Student loan debt at start of year
         is_reform: Whether to apply the Autumn Budget reforms
+        plan2_income: Annual income assessed for Plan 2, if different from gross income
 
     Returns:
         Dict with all calculated values for this scenario
     """
-    # Calculate income tax thresholds
-    freeze_end_year = 2031 if is_reform else 2028
-    if current_year < 2028:
-        # Before any freeze would have ended
-        pa = PERSONAL_ALLOWANCE
-        basic_threshold = BASIC_RATE_THRESHOLD
-        additional_threshold = HIGHER_RATE_THRESHOLD
-    elif current_year < freeze_end_year:
-        # Still frozen under this scenario
-        pa = PERSONAL_ALLOWANCE
-        basic_threshold = BASIC_RATE_THRESHOLD
-        additional_threshold = HIGHER_RATE_THRESHOLD
-    else:
-        # Freeze has ended, CPI uprating applies
-        cpi_factor = get_cumulative_inflation(freeze_end_year, current_year, use_rpi=False)
-        pa = PERSONAL_ALLOWANCE * cpi_factor
-        basic_threshold = BASIC_RATE_THRESHOLD * cpi_factor
-        additional_threshold = HIGHER_RATE_THRESHOLD * cpi_factor
-
-    # PA taper threshold is NEVER uprated (fixed at £100k since 2009)
+    # Use the model's CPI series as a proxy for prior September CPI. Apply
+    # the statutory £10 (allowance) and £100 (basic-rate limit) rounding.
+    last_frozen_year = 2030 if is_reform else 2027
+    pa = PERSONAL_ALLOWANCE
+    basic_limit = BASIC_RATE_LIMIT
+    for prior_year in range(last_frozen_year, current_year):
+        pct = round(get_cpi(prior_year) * 10_000)
+        if pct > 0:
+            pa = 10 * ceil(pa * (10_000 + pct) / 100_000)
+            basic_limit = 100 * ceil(basic_limit * (10_000 + pct) / 1_000_000)
+    basic_threshold = pa + basic_limit
+    # The £100,000 taper took effect in 2010–11 and is held fixed in the model.
     taper_threshold = PA_TAPER_THRESHOLD
+    # ITA 2007 s.10(5A): the higher rate limit is the point at which the
+    # allowance is fully tapered away. Only the allowance component is indexed.
+    additional_threshold = taper_threshold + 2 * pa
 
     # Calculate effective PA after taper
     if gross_income > taper_threshold:
@@ -687,11 +684,11 @@ def calculate_scenario(
     taxable = max(0, gross_income - effective_pa)
     income_tax = 0
     if taxable > 0:
-        basic_band = min(taxable, basic_threshold - pa)
+        basic_band = min(taxable, basic_limit)
         income_tax += basic_band * BASIC_RATE
         taxable -= basic_band
     if taxable > 0:
-        higher_band = min(taxable, additional_threshold - basic_threshold)
+        higher_band = min(taxable, additional_threshold - basic_limit)
         income_tax += higher_band * HIGHER_RATE
         taxable -= higher_band
     if taxable > 0:
@@ -699,7 +696,8 @@ def calculate_scenario(
 
     thresholds = get_student_loan_interest_thresholds(current_year, is_reform=is_reform)
     loan = calculate_student_loan(
-        gross_income, remaining_debt, current_year, repayment_due_year, thresholds
+        gross_income if plan2_income is None else plan2_income,
+        remaining_debt, current_year, repayment_due_year, thresholds,
     )
 
     return {
@@ -768,26 +766,39 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             state_pension = 0
             gross_income = employment_income
 
-        # Calculate both scenarios using the unified function
-        baseline = calculate_scenario(gross_income, current_year, repayment_due_year, baseline_debt, is_reform=False)
-        reform = calculate_scenario(gross_income, current_year, repayment_due_year, reform_debt, is_reform=True)
-
-        # Update debt trackers
-        baseline_debt = baseline["sl_debt"]
-        reform_debt = reform["sl_debt"]
-
-        # Standard calculations (same for both scenarios)
-        ni = calculate_ni(gross_income)
-
-        # Uprate unearned income with CPI from base year (maintains real value)
-        unearned_cpi_factor = get_cumulative_inflation(base_year, current_year, use_rpi=False)
+        # Uprate these inputs from the first model year using the model's CPI path.
+        unearned_cpi_factor = get_cumulative_inflation(base_year, current_year)
         dividends = inputs.dividends_per_year * unearned_cpi_factor
         savings_interest = inputs.savings_interest_per_year * unearned_cpi_factor
         property_income = inputs.property_income_per_year * unearned_cpi_factor
 
-        unearned_tax = calculate_unearned_income_tax(
-            dividends, savings_interest, property_income, gross_income
+        plan2_income = employment_income
+        if inputs.plan2_self_assessment:
+            # Regulations 29(4)(c) and 21A(11): if the combined amount exceeds
+            # the limit, use all of it for both repayment and the interest taper.
+            plan2_income += state_pension
+            unearned_income = dividends + savings_interest + property_income
+            if unearned_income > PLAN2_UNEARNED_INCOME_LIMIT:
+                plan2_income += unearned_income
+
+        baseline = calculate_scenario(
+            gross_income, current_year, repayment_due_year, baseline_debt,
+            is_reform=False, plan2_income=plan2_income,
         )
+        reform = calculate_scenario(
+            gross_income, current_year, repayment_due_year, reform_debt,
+            is_reform=True, plan2_income=plan2_income,
+        )
+
+        baseline_debt = baseline["sl_debt"]
+        reform_debt = reform["sl_debt"]
+        ni = calculate_ni(gross_income)
+
+        unearned_breakdown = unearned_income_tax_breakdown(
+            dividends, savings_interest, property_income, gross_income, current_year,
+        )
+        unearned_tax = sum(source["baseline_tax"] for source in unearned_breakdown.values())
+        unearned_tax_increased = sum(source["reform_tax"] for source in unearned_breakdown.values())
 
         # Net income uses reform values (what actually happens post-AB)
         baseline_net = (gross_income - reform["income_tax"] - ni - reform["sl_payment"] - unearned_tax
@@ -795,7 +806,8 @@ def run_model(inputs: ModelInputs) -> list[dict]:
 
         # Calculate policy impacts
         impact_rail_freeze = calculate_rail_impact(inputs.rail_spending_per_year, current_year)
-        impact_fuel_freeze = calculate_fuel_duty_impact(inputs.petrol_spending_per_year, current_year)
+        fuel_duty = fuel_duty_breakdown(inputs.petrol_spending_per_year, current_year)
+        impact_fuel_freeze = fuel_duty["baseline_duty"] - fuel_duty["reform_duty"]
 
         # Threshold freeze impact: difference in income tax between scenarios
         impact_threshold_freeze = round(baseline["income_tax"] - reform["income_tax"]) if current_year >= 2028 else 0
@@ -803,19 +815,14 @@ def run_model(inputs: ModelInputs) -> list[dict]:
         # The last repayment can differ even when both loans are now closed.
         impact_sl_freeze = baseline["sl_payment"] - reform["sl_payment"]
 
-        # Unearned income tax increase (using uprated values)
-        unearned_tax_increased = calculate_unearned_income_tax(
-            dividends, savings_interest, property_income, gross_income, increased_tax=True
-        )
-        impact_unearned_tax = -(unearned_tax_increased - unearned_tax)
+        impact_unearned_tax = unearned_tax - unearned_tax_increased
 
-        # Salary sacrifice cap (takes effect April 2029)
-        # Salary sacrifice grows with CPI to maintain real value
-        salary_sacrifice = inputs.salary_sacrifice_per_year * unearned_cpi_factor
-        if current_year >= 2029 and not is_retired:
-            impact_salary_sacrifice_cap = -calculate_salary_sacrifice_impact(salary_sacrifice, gross_income)
-        else:
-            impact_salary_sacrifice_cap = 0
+        salary_sacrifice = salary_sacrifice_breakdown(
+            0 if is_retired else inputs.salary_sacrifice_per_year * unearned_cpi_factor,
+            employment_income,
+            policy_active=current_year >= 2029 and not is_retired,
+        )
+        impact_salary_sacrifice_cap = -(salary_sacrifice["employee_nics"] + salary_sacrifice["employer_nics"])
 
         # Two-child limit abolition impact (takes effect April 2026)
         # Calculate children ages for this year (they age each year from 2025)
@@ -855,6 +862,9 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             "impact_salary_sacrifice_cap": round(impact_salary_sacrifice_cap),
             "impact_sl_threshold_freeze": round(impact_sl_freeze),
             "impact_two_child_limit": round(impact_two_child_limit),
+            "fuel_duty": fuel_duty,
+            "unearned_income_tax": unearned_breakdown,
+            "salary_sacrifice": salary_sacrifice,
             # Baseline scenario thresholds
             "baseline_pa": round(baseline["pa"]),
             "baseline_basic_threshold": round(baseline["basic_threshold"]),
@@ -866,7 +876,23 @@ def run_model(inputs: ModelInputs) -> list[dict]:
             "reform_taper_threshold": round(reform["taper_threshold"]),
             "reform_additional_threshold": round(reform["additional_threshold"]),
             # Student loan details for both scenarios
+            "sl_income": plan2_income,
+            "sl_income_basis": "self_assessment" if inputs.plan2_self_assessment else "paye",
             "sl_repayment_due_year": repayment_due_year,
+            # Retain the existing whole-pound fields for API consumers.
+            "sl_cash_flows": {
+                scenario: {
+                    name: amounts[key]
+                    for name, key in (
+                        ("opening_debt", "sl_opening_debt"),
+                        ("payment", "sl_payment"),
+                        ("interest", "sl_interest"),
+                        ("write_off", "sl_write_off"),
+                        ("closing_debt", "sl_debt"),
+                    )
+                }
+                for scenario, amounts in (("baseline", baseline), ("reform", reform))
+            },
             "baseline_sl_thresholds_projected": current_year > max(PLAN2_THRESHOLDS),
             "reform_sl_thresholds_projected": current_year > PLAN2_LAST_FROZEN_YEAR,
             "sl_interest_rate_projected": current_year > max(PLAN2_MARCH_RPI_OUTTURNS),
@@ -888,5 +914,10 @@ def root():
 
 @app.post("/calculate")
 def calculate(inputs: ModelInputs):
+    """Calculate annual scenarios.
+
+    The Plan 2 due year is estimated from a full-time course ending at age 22.
+    Self Assessment models the income types in the inputs and assumes no other adjustments.
+    """
     results = run_model(inputs)
     return {"data": results}

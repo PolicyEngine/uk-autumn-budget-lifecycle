@@ -391,3 +391,74 @@ def test_2034_plan2_long_run():
     assert get_student_loan_interest_thresholds(2034) == (33_255, 59_850)
     assert get_student_loan_interest_thresholds(2034, is_reform=False) == (36_590, 65_835)
     assert get_student_loan_interest_rate(0, 2034) == pytest.approx(0.024)
+
+
+def test_self_assessment_includes_all_qualifying_unearned_income_for_payment_and_interest():
+    inputs = dict(
+        current_age=22, current_salary=28_350 / (1.05 * 1.01),
+        dividends_per_year=0, savings_interest_per_year=0, property_income_per_year=5_000,
+    )
+    paye = calculate_api(**inputs)
+    assessed = calculate_api(**inputs, plan2_self_assessment=True)
+    assert paye[2026]["sl_income_basis"] == "paye"
+    assert paye[2026]["sl_income"] == pytest.approx(28_350)
+    assert paye[2026]["reform_sl_payment"] == 0
+    for year, bases in ((2026, (0.032, 0.041, 217)), (2027, (0.041, 0.029, 218))):
+        row = assessed[year]
+        assert row["sl_income_basis"] == "self_assessment"
+        income = (33_350 if year == 2026 else
+                  inputs["current_salary"] * 1.10 * 1.01**2 + 5_000 * 1.0193)
+        assert row["sl_income"] == pytest.approx(income)
+        april, september, autumn_days = bases
+        for scenario in ("baseline", "reform"):
+            lower, upper = row[f"{scenario}_sl_threshold"], row[f"{scenario}_sl_upper_threshold"]
+            surcharge = 0.03 * (income - lower) / (upper - lower)
+            rate = (148 * (april + surcharge) + autumn_days * (september + surcharge)) / (148 + autumn_days)
+            payment = (income - lower) * 0.09
+            cash = row["sl_cash_flows"][scenario]
+            assert cash["payment"] == pytest.approx(payment)
+            assert row[f"{scenario}_sl_interest_rate"] == pytest.approx(rate)
+            assert cash["interest"] == pytest.approx((cash["opening_debt"] - payment) * rate)
+
+
+def test_self_assessment_excludes_unearned_income_at_the_combined_limit():
+    inputs = dict(current_age=22, current_salary=28_350 / (1.05 * 1.01), dividends_per_year=500,
+                  savings_interest_per_year=500, plan2_self_assessment=True)
+    at_limit = calculate_api(**inputs, property_income_per_year=1_000)[2026]
+    above_limit = calculate_api(**inputs, property_income_per_year=1_001)[2026]
+    assert at_limit["sl_income"] == pytest.approx(28_350)
+    assert at_limit["reform_sl_payment"] == 0
+    assert above_limit["sl_income"] == pytest.approx(30_351)
+    assert above_limit["reform_sl_payment"] == 87
+
+
+def test_state_pension_enters_the_self_assessment_basis_only():
+    inputs = dict(current_age=67, retirement_age=67, dividends_per_year=0,
+                  savings_interest_per_year=0, property_income_per_year=0)
+    paye = calculate_api(**inputs)[2026]
+    assessed = calculate_api(**inputs, plan2_self_assessment=True)[2026]
+    assert paye["sl_income"] == 0
+    assert assessed["sl_income"] == pytest.approx(assessed["state_pension"], abs=0.5)
+
+
+@pytest.mark.parametrize("calculate", [
+    lambda: get_student_loan_interest_thresholds(2019),
+    lambda: get_student_loan_interest_rate(30_000, 2019),
+    lambda: get_student_loan_interest_rate(30_000, 2019, (25_725, 46_305)),
+    lambda: calculate_student_loan(30_000, 0, 2019, 2016),
+])
+def test_plan2_helpers_reject_years_before_the_supported_schedule(calculate):
+    with pytest.raises(ValueError, match="before 2020"):
+        calculate()
+
+
+def test_api_preserves_precision_through_the_balance_breakdown():
+    rows = calculate_api()
+    previous = rows[2027]["sl_cash_flows"]
+    current = rows[2028]["sl_cash_flows"]
+    for scenario, cash in current.items():
+        assert cash["opening_debt"] == pytest.approx(previous[scenario]["closing_debt"])
+        assert cash["closing_debt"] == pytest.approx(cash["opening_debt"] - cash["payment"] + cash["interest"])
+    assert current["baseline"]["payment"] != round(current["baseline"]["payment"])
+    assert current["reform"]["payment"] - current["baseline"]["payment"] == pytest.approx(188.55)
+    assert rows[2028]["impact_sl_threshold_freeze"] == -189
