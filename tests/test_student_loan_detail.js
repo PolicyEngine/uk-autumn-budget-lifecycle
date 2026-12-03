@@ -29,16 +29,23 @@ inputs = [
     {"current_age": 18, "current_salary": 50_000},
     {**assessment_inputs, "plan2_self_assessment": True},
     assessment_inputs,
+    {"current_age": 22, "current_salary": 50_272.4 / (1.16 * 1.01**3), "life_expectancy": 25},
+    {"current_age": 22, "current_salary": 0, "rail_spending_per_year": 200, "life_expectancy": 23},
+    {"current_age": 22, "current_salary": 38_000, "salary_sacrifice_per_year": 10_000, "life_expectancy": 27},
+    {"current_age": 22, "current_salary": 38_000, "life_expectancy": 23},
+    {"current_age": 22, "petrol_spending_per_year": 7_500, "life_expectancy": 29},
 ]
-print(json.dumps([client.post("/calculate", json=i).json()["data"] for i in inputs]))
+print(json.dumps([client.post("/calculate/v2", json=i).json()["data"] for i in inputs]))
 `], { cwd: join(root, 'backend'), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
 assert.equal(python.status, 0, python.stderr || String(python.error));
-const [comparison, highIncome, defaults, fuel, dividends, noSacrifice, younger, assessed, paye] = JSON.parse(python.stdout);
+const [comparison, highIncome, defaults, fuel, dividends, noSacrifice, younger, assessed, paye,
+    taxEdge, railOnly, substantialSacrifice, versionedLoan, lateFuel] = JSON.parse(python.stdout);
 
 class Element extends EventTarget {
     constructor() {
         super();
         this.style = {};
+        this.attributes = new Map();
         const classes = new Set();
         this.classList = {
             add: name => classes.add(name),
@@ -48,8 +55,12 @@ class Element extends EventTarget {
         };
     }
 
-    getAttribute() {
-        return null;
+    getAttribute(name) {
+        return this.attributes.get(name) ?? null;
+    }
+
+    setAttribute(name, value) {
+        this.attributes.set(name, value);
     }
 
     click() {
@@ -86,6 +97,48 @@ Object.defineProperty(modalBody, 'innerHTML', {
     },
 });
 
+// Capture the actual chart's age-group binding and hover handler without SVG drawing.
+class ChartSelection {
+    constructor(selector) {
+        this.selector = selector;
+    }
+
+    selectAll(selector) {
+        return new ChartSelection(selector);
+    }
+
+    data(rows) {
+        this.rows = rows;
+        return this;
+    }
+
+    on(event, listener) {
+        if (this.selector === '.age-group' && event === 'mouseover') {
+            context.chartRow = this.rows[0];
+            context.hoverChart = () => listener({}, this.rows[0]);
+        }
+        return this;
+    }
+
+    size() {
+        return 0;
+    }
+}
+for (const method of ['append', 'attr', 'call', 'datum', 'duration', 'each', 'enter',
+    'html', 'style', 'text', 'transition', 'tween']) {
+    ChartSelection.prototype[method] = function() { return this; };
+}
+
+function chartScale() {
+    const scale = () => 0;
+    for (const method of ['domain', 'range', 'padding', 'tickSize', 'tickFormat', 'tickValues',
+        'ticks', 'x', 'y', 'curve']) {
+        scale[method] = () => scale;
+    }
+    scale.bandwidth = () => 1;
+    return scale;
+}
+
 const context = vm.createContext({
     URLSearchParams,
     window: { location: { search: '', hostname: 'localhost' } },
@@ -95,14 +148,23 @@ const context = vm.createContext({
             if (selector === '#tooltip') {
                 return { style() {}, html: html => { context.tooltipHtml = html; } };
             }
+            return new ChartSelection(selector);
         },
-        sum: (values, accessor) => values.reduce((total, value) => total + accessor(value), 0),
+        sum: (values, accessor = value => value) => values.reduce((total, value) => total + accessor(value), 0),
+        max: (values, accessor) => Math.max(...values.map(accessor)),
+        min: (values, accessor) => Math.min(...values.map(accessor)),
+        scaleBand: chartScale,
+        scaleLinear: chartScale,
+        axisLeft: chartScale,
+        axisBottom: chartScale,
+        line: chartScale,
         format: () => value => value.toLocaleString('en-GB', { maximumFractionDigits: 0 }),
     },
 });
 for (const [, script] of scripts) {
     vm.runInContext(script.split('// Initial load')[0], context);
 }
+vm.runInContext('modelVersion = MODEL_VERSION;', context);
 
 function render(row, real = false) {
     Object.assign(context, { row, real, panel: {} });
@@ -162,9 +224,7 @@ test('write-off renders the API write-off and zero accrued interest', () => {
 test('the currency toggle updates the open Summary and Student loan tabs', () => {
     const row = comparison.find(row => row.year === 2027);
     context.row = row;
-    // Leave the chart drawing to D3 and capture the same data it consumes.
     vm.runInContext(`
-        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
         currentData = [row];
         showModal(row.age, 'summary');
     `, context);
@@ -276,6 +336,11 @@ test('the Budget copy dates the rail, tax and salary sacrifice measures', () => 
     assert.match(page, /8% in the main band and 2% above the upper earnings limit/);
 });
 
+test('the methodology lists the two-child limit policy supported by the children’s ages input', () => {
+    assert.match(page, /Universal Credit two-child limit end/);
+    assert.doesNotMatch(page, /model currently assumes a childless individual/);
+});
+
 function inModal(row, tab, real = false) {
     Object.assign(context, { row, real, tab });
     vm.runInContext('currentData = [row]; showRealTerms = real; showModal(row.age, tab);', context);
@@ -291,6 +356,29 @@ test('both income-tax freeze end years are reflected and the additional rate is 
     assert.match(html, /£100,000 plus twice the personal allowance/);
     assert.match(html, /2028–29 without the extension and 2031–32 with it/);
     assert.match(html, /taper took effect in 2010–11/);
+});
+
+test('the tax tab and chart use the same unrounded cost near the higher-rate threshold', () => {
+    const row = taxEdge.find(row => row.year === 2028);
+    for (const [real, amount] of [[false, 52], [true, 49]]) {
+        const html = inModal(row, 'tax', real);
+        assert.equal(cells(html, 'Total income tax', { difference: true }), `+£${amount}`);
+        const impact = vm.runInContext('getDisplayData()[0].impact_threshold_freeze', context);
+        assert.equal(Math.round(-impact), amount);
+    }
+});
+
+test('rail savings appear at zero income and match the chart in both currencies', () => {
+    const [row] = railOnly;
+    assert.equal(row.gross_income, 0);
+    getElementById('rail_spending_per_year').value = '400'; // A new request is not yet reflected in the result.
+    for (const [real, amount] of [[false, 11], [true, 10]]) {
+        const html = inModal(row, 'rail-fare', real);
+        assert.deepEqual(cells(html, 'Your rail spending (2024 fare base, nominal £)'), ['£200', '£200']);
+        assert.deepEqual(cells(html, 'Annual saving from freeze'), ['£0', `£${amount}`]);
+        const impact = vm.runInContext('getDisplayData()[0].impact_rail_fare_freeze', context);
+        assert.equal(Math.round(impact), amount);
+    }
 });
 
 test('fuel duty displays calendar-year backend rates and duty without deflating the rates', () => {
@@ -310,6 +398,16 @@ test('fuel duty displays calendar-year backend rates and duty without deflating 
     assert.deepEqual(cells(real, 'Annual saving from lower duty'), ['£0', '£29']);
 });
 
+test('late leap-year fuel savings use April rates and preserve precision through deflation', () => {
+    const row = lateFuel.find(row => row.year === 2032);
+    const nominal = inModal(row, 'fuel-duty');
+    assert.match(nominal, /grows the reform’s annual average directly by 2\.9%/);
+    assert.match(nominal, /weights the rates by calendar days in each year/);
+    assert.deepEqual(cells(nominal, 'Annual saving from lower duty'), ['£0', '£149']);
+    const real = inModal(row, 'fuel-duty', true);
+    assert.deepEqual(cells(real, 'Annual saving from lower duty'), ['£0', '£129']);
+});
+
 test('the open unearned-income tab converts the same API tax difference once', () => {
     getElementById('dividends_per_year').value = '8500';
     getElementById('savings_interest_per_year').value = '0';
@@ -326,9 +424,10 @@ test('the open unearned-income tab converts the same API tax difference once', (
     assert.notEqual(panel.style.display, 'none');
     assert.match(panel.innerHTML, /2032 \(2025 £\)/);
     const chartCost = vm.runInContext('-getDisplayData()[0].impact_unearned_income_tax', context);
+    const expectedPriceFactor = 1.0318 * 1.0193 * 1.02**5;
+    assert.ok(Math.abs(chartCost - (-row.impact_unearned_income_tax / expectedPriceFactor)) < 1e-8);
     assert.equal(cells(panel.innerHTML, 'Total unearned income tax', { difference: true }),
-        `+£${Math.round(chartCost)}`);
-    assert.ok(chartCost > 100);
+        '+£132');
 });
 
 test('zero salary sacrifice generates zero employee, employer and household costs', () => {
@@ -340,6 +439,20 @@ test('zero salary sacrifice generates zero employee, employer and household cost
             assert.deepEqual(cells(html, label), ['£0', '£0']);
         }
         assert.match(html, /pass-through assumption/);
+    }
+});
+
+test('marginal NIC costs start in 2029 and continue after that year', () => {
+    const detail = (year, real = false) => inModal(substantialSacrifice.find(row => row.year === year), 'salary-sacrifice', real);
+    assert.deepEqual(cells(detail(2028), 'Modelled household cost'), ['£0', '£0']);
+    const nominal = detail(2029);
+    assert.deepEqual(cells(nominal, 'Additional employee NICs'), ['£0', '£294']);
+    assert.deepEqual(cells(nominal, 'Additional employer NICs'), ['£0', '£1,291']);
+    assert.deepEqual(cells(nominal, 'Modelled household cost'), ['£0', '£1,584']);
+    assert.deepEqual(cells(detail(2029, true), 'Modelled household cost'), ['£0', '£1,448']);
+    const later = detail(2030);
+    for (const label of ['Additional employee NICs', 'Additional employer NICs', 'Modelled household cost']) {
+        assert.notEqual(cells(later, label)[1], '£0');
     }
 });
 
@@ -358,14 +471,14 @@ test('both student loan repayment rows use the chart impact with a cost sign', (
 });
 
 test('the chart tooltip shows reform interest, write-off and a zero closing balance on cancellation', () => {
-    const hover = page.match(/\.on\('mouseover', (function\(event, d\) \{[\s\S]*?\})\)\s*\.on\('mousemove'/)[1];
     const tooltipRows = (row, real) => {
         Object.assign(context, { row, real });
         vm.runInContext(`
             currentData = [row];
             showRealTerms = real;
-            (${hover})(null, { ...getDisplayData()[0], bars: [] });
+            renderChart();
         `, context);
+        context.hoverChart();
         return context.tooltipHtml;
     };
     for (const real of [false, true]) {
@@ -384,7 +497,7 @@ test('the chart tooltip shows reform interest, write-off and a zero closing bala
 
 test('the age-19 earnings and age-derived repayment date use distinct labels', () => {
     const row = younger.find(row => row.age === 19);
-    assert.equal(row.employment_income, 48530);
+    assert.equal(Math.round(row.employment_income), 50_500);
     assert.match(page, /can include earnings before age 22/);
     assert.match(render(row), /Estimated first repayment due date: 6 April 2030/);
 });
@@ -396,7 +509,7 @@ test('the Plan 2 income selector is sent to the API and the detail displays asse
     assert.equal(vm.runInContext('getInputs().plan2_self_assessment', context), true);
     const html = render(assessed[0]);
     assert.match(html, /Assessed income \(Self Assessment\): £33,350/);
-    assert.deepEqual(cells(html, 'Annual repayment (9%)'), ['£357', '£357']);
+    assert.deepEqual(cells(html, 'Annual repayment (9%)'), ['£356', '£356']);
 });
 
 // Captured with FastAPI TestClient against backend/main.py at origin/main
@@ -404,74 +517,200 @@ test('the Plan 2 income selector is sent to the API and the detail displays asse
 // current_age=22, current_salary=38000, life_expectancy=23 and debt 45000 or 0.
 const mainResponses = JSON.parse(readFileSync(join(__dirname, 'fixtures/main_calculate.json'), 'utf8'));
 
-test('the frontend renders the main API response in both currencies with and without a loan', async () => {
+const apiResponse = (body, status = 200) => ({
+    status,
+    ok: status >= 200 && status < 300,
+    json: async () => body,
+});
+
+test('the old API exposes rail fares only, including for a bookmarked Self Assessment request', async () => {
     const selectorGroup = getElementById('plan2-self-assessment-control');
-    getElementById('rail_spending_per_year').value = '2000';
+    const selector = getElementById('plan2_self_assessment');
+    const railInput = getElementById('rail_spending_per_year');
+    const methodology = getElementById('current-methodology');
+    const status = getElementById('model-status');
+    const toggle = getElementById('real-terms-toggle');
+    const updatedInput = new Element();
+    context.document.querySelectorAll = selector => selector === '[data-current-model-input]' ? [updatedInput] : [];
+    context.window.location.search = '?plan2_self_assessment=true';
+    assert.match(page, /id="current-methodology" hidden/);
     vm.runInContext(`
         modalOverlay.classList.remove('active');
-        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
+        loadFromUrlParams();
     `, context);
+    context.Blob = Blob;
+    context.URL = {
+        createObjectURL(blob) {
+            context.downloadedCsv = blob;
+            return 'blob:csv';
+        },
+        revokeObjectURL() {},
+    };
+    context.document.createElement = () => ({
+        click() { context.downloadName = this.download; },
+    });
+    context.document.body = { appendChild() {}, removeChild() {} };
 
-    const toggle = getElementById('real-terms-toggle');
-    for (const response of mainResponses) {
+    for (const [index, response] of mainResponses.entries()) {
+        const missingStatus = index === 0 ? 404 : 405;
+        const requests = [];
+        railInput.value = '2000';
         context.chartRow = undefined;
-        context.fetch = async () => ({ json: async () => response });
+        context.fetch = async (url, options) => {
+            const path = new URL(url).pathname;
+            requests.push([path, JSON.parse(options.body).plan2_self_assessment]);
+            return path === '/calculate/v2' ? apiResponse({}, missingStatus) : apiResponse(response);
+        };
         await vm.runInContext('fetchData()', context);
+        assert.deepEqual(requests, [['/calculate/v2', true], ['/calculate', true]]);
         assert.ok(context.chartRow, 'the response reached the chart');
         assert.equal(selectorGroup.hidden, true);
+        assert.equal(updatedInput.hidden, true);
+        assert.equal(selector.checked, true);
+        assert.equal(methodology.hidden, true);
+        assert.equal(status.hidden, false);
+        assert.match(status.textContent, /Only rail fare estimates are available/);
+        assert.match(status.textContent, /selected Plan 2 Self Assessment income basis is currently unavailable/);
         const [row] = response.data;
+        getElementById('download-csv').click();
+        assert.equal(context.downloadName, 'lifetime-rail-fare-impact.csv');
+        assert.equal(await context.downloadedCsv.text(),
+            `age,year,impact_rail_fare_freeze\n${row.age},${row.year},${row.impact_rail_fare_freeze}`);
+        railInput.value = '3000';
         for (const real of [false, true]) {
             toggle.checked = real;
             toggle.dispatchEvent(new Event('change'));
             const deflator = real ? 1.0318 : 1;
-            for (const key of ['gross_income', 'student_loan_payment', 'student_loan_debt_remaining',
-                'impact_fuel_duty_freeze', 'impact_unearned_income_tax', 'impact_salary_sacrifice_cap']) {
-                assert.equal(context.chartRow[key], row[key] / deflator);
-            }
-            const tooltip = vm.runInContext('renderLoanTooltipRows(chartRow)', context);
-            if (row.student_loan_payment) {
-                assert.match(tooltip, /Student loan/);
-                assert.match(tooltip, /SL debt remaining/);
-            } else {
-                assert.equal(tooltip, '');
-            }
-            for (const tab of ['student-loan', 'salary-sacrifice', 'fuel-duty', 'unearned-income']) {
+            const impact = row.impact_rail_fare_freeze / deflator;
+            const pounds = amount => '£' + Math.round(amount).toLocaleString('en-GB');
+            assert.deepEqual(Array.from(context.chartRow.bars, bar => [bar.key, bar.value]),
+                [['impact_rail_fare_freeze', impact]]);
+            assert.equal(context.chartRow.student_loan_payment, undefined);
+            assert.equal(context.chartRow.gross_income, undefined);
+            context.hoverChart();
+            assert.ok(context.tooltipHtml.includes(pounds(impact)));
+            assert.doesNotMatch(context.tooltipHtml, /Student loan|SL debt|Gross income|Net policy impact/);
+            for (const tab of ['tax', 'student-loan', 'salary-sacrifice', 'fuel-duty', 'unearned-income']) {
                 context.requestedTab = tab;
                 vm.runInContext('showModal(chartRow.age, requestedTab)', context);
                 assert.deepEqual(modalBody.querySelectorAll('.modal-tab').map(t => t.dataset.modalTab),
-                    ['summary', 'tax', 'rail-fare']);
-                assert.equal(getElementById('modal-summary-panel').style.display, '');
-                const debt = '£' + Math.round(row.student_loan_debt_remaining / deflator).toLocaleString('en-GB');
-                assert.deepEqual(cells(getElementById('modal-summary-panel').innerHTML, 'Student loan debt remaining'), [debt]);
+                    ['summary', 'rail-fare']);
+                const summary = getElementById('modal-summary-panel');
+                assert.equal(summary.style.display, '');
+                assert.deepEqual(cells(summary.innerHTML, 'Impact'), ['+' + pounds(impact)]);
+                assert.doesNotMatch(summary.innerHTML, /Student loan|Income & deductions|Threshold freeze|Net impact/);
             }
+            vm.runInContext('showModal(chartRow.age, "rail-fare")', context);
+            const rail = getElementById('modal-rail-fare-panel').innerHTML;
+            assert.deepEqual(cells(rail, 'Your rail spending (2024 fare base, nominal £)'), ['£2,000', '£2,000']);
+            assert.deepEqual(cells(rail, 'Annual saving from freeze'), ['£0', pounds(impact)]);
         }
     }
 
-    // Each capability is gated independently on a response with only some detail fields.
-    const { sl_income_basis, fuel_duty, ...partial } = assessed[0];
-    context.fetch = async () => ({ json: async () => ({ data: [partial] }) });
+    // The selection is used once the matching API becomes available.
+    const { fuel_duty, ...partial } = assessed[0];
+    context.fetch = async url => {
+        assert.equal(new URL(url).pathname, '/calculate/v2');
+        return apiResponse({ model_version: 'v2', data: [partial] });
+    };
     await vm.runInContext('fetchData()', context);
-    assert.equal(selectorGroup.hidden, true);
+    assert.equal(selectorGroup.hidden, false);
+    assert.equal(updatedInput.hidden, false);
+    assert.equal(methodology.hidden, false);
+    assert.equal(status.hidden, true);
+    assert.equal(context.chartRow.sl_income_basis, 'self_assessment');
+    context.hoverChart();
+    assert.match(context.tooltipHtml, /Student loan repayment \(with freeze\)/);
     vm.runInContext('showModal(chartRow.age, "student-loan")', context);
     assert.deepEqual(modalBody.querySelectorAll('.modal-tab').map(t => t.dataset.modalTab),
-        ['summary', 'tax', 'salary-sacrifice', 'rail-fare', 'unearned-income']);
+        ['summary', 'tax', 'student-loan', 'salary-sacrifice', 'rail-fare', 'unearned-income']);
+    context.window.location.search = '';
 });
 
-test('an older PAYE response cannot overwrite the selected Self Assessment result', async () => {
+test('the matching new API shows the updated 2026 repayment in Summary and on hover', async () => {
+    getElementById('plan2_self_assessment').checked = false;
+    context.fetch = async url => {
+        assert.equal(new URL(url).pathname, '/calculate/v2');
+        return apiResponse({ model_version: 'v2', data: versionedLoan });
+    };
+    await vm.runInContext('fetchData()', context);
+    const toggle = getElementById('real-terms-toggle');
+    for (const [real, payment] of [[false, '£982'], [true, '£952']]) {
+        toggle.checked = real;
+        toggle.dispatchEvent(new Event('change'));
+        context.hoverChart();
+        assert.ok(context.tooltipHtml.includes(
+            `Student loan repayment (with freeze)</span><span class="tooltip-value">−${payment}`));
+        vm.runInContext('showModal(chartRow.age, "summary")', context);
+        assert.deepEqual(cells(getElementById('modal-summary-panel').innerHTML, 'Student loan payment'), [payment]);
+    }
+});
+
+test('the versioned request rejects unknown models, ignored income basis and API errors without fallback', async () => {
+    const selector = getElementById('plan2_self_assessment');
+    selector.checked = true;
+    for (const response of [
+        apiResponse({ data: assessed }),
+        apiResponse({ model_version: 'future', data: assessed }),
+        apiResponse({ model_version: 'v2', data: paye }),
+        apiResponse({}, 503),
+    ]) {
+        const routes = [];
+        context.fetch = async url => {
+            routes.push(new URL(url).pathname);
+            return response;
+        };
+        await vm.runInContext('fetchData()', context);
+        assert.deepEqual(routes, ['/calculate/v2']);
+        assert.equal(getElementById('current-methodology').hidden, true);
+        assert.equal(getElementById('plan2-self-assessment-control').hidden, true);
+        assert.match(getElementById('model-status').textContent, /Self Assessment income basis is currently unavailable/);
+        assert.match(getElementById('chart').innerHTML, /Error loading calculation data/);
+        assert.equal(getElementById('modal-overlay').classList.contains('active'), false);
+        assert.equal(vm.runInContext('getDisplayData().length', context), 0);
+    }
+});
+
+test('a late legacy fallback cannot replace a newer versioned result', async () => {
+    getElementById('plan2_self_assessment').checked = false;
+    const routes = [];
+    let finishLegacy;
+    const pendingLegacy = new Promise(resolve => { finishLegacy = resolve; });
+    context.fetch = async url => {
+        const path = new URL(url).pathname;
+        routes.push(path);
+        return path === '/calculate/v2' ? apiResponse({}, 404) : pendingLegacy;
+    };
+    const superseded = vm.runInContext('fetchData()', context);
+    await new Promise(setImmediate);
+    assert.deepEqual(routes, ['/calculate/v2', '/calculate']);
+
+    context.fetch = async () => apiResponse({ model_version: 'v2', data: versionedLoan });
+    await vm.runInContext('fetchData()', context);
+    finishLegacy(apiResponse(mainResponses[0]));
+    await superseded;
+
+    assert.equal(context.chartRow.sl_income_basis, 'paye');
+    assert.equal(getElementById('current-methodology').hidden, false);
+    assert.equal(getElementById('model-status').hidden, true);
+});
+
+test('older PAYE and Self Assessment responses cannot overwrite the latest selection', async () => {
     const selector = getElementById('plan2_self_assessment');
     context.paye = paye;
     vm.runInContext(`
+        modelVersion = MODEL_VERSION;
         currentData = paye;
-        renderChart = () => { globalThis.chartRow = getDisplayData()[0]; };
         showModal(paye[0].age, 'student-loan');
     `, context);
     const requests = [];
     context.window.location.pathname = '/';
     context.window.history = { replaceState: (_state, _title, url) => { context.shareUrl = url; } };
-    context.fetch = (_url, options) => new Promise(resolve => {
+    context.fetch = (url, options) => new Promise(resolve => {
         requests.push({
+            path: new URL(url).pathname,
             inputs: JSON.parse(options.body),
-            respond: data => resolve({ json: async () => ({ data }) }),
+            respond: data => resolve(apiResponse({ model_version: 'v2', data })),
         });
     });
     const rendered = () => new Promise(setImmediate);
@@ -483,20 +722,24 @@ test('an older PAYE response cannot overwrite the selected Self Assessment resul
         selector.checked = useSelfAssessment;
         selector.dispatchEvent(new Event('change'));
     }
-    assert.deepEqual(requests.map(request => request.inputs.plan2_self_assessment), [true, false, true]);
+    assert.deepEqual(requests.map(request => [request.path, request.inputs.plan2_self_assessment]),
+        [['/calculate/v2', true], ['/calculate/v2', false], ['/calculate/v2', true]]);
     requests[2].respond(assessed);
     await rendered();
-    requests[0].respond(assessed);
+    requests[0].respond(assessed.map(row => ({ ...row, sl_income: row.sl_income + 2_000 })));
+    await rendered();
+    assert.equal(context.chartRow.sl_income, assessed[0].sl_income);
+    assert.match(getElementById('modal-student-loan-panel').innerHTML, /Assessed income \(Self Assessment\): £33,350/);
     requests[1].respond(paye);
     await rendered();
 
     assert.equal(selector.checked, true);
     assert.match(context.shareUrl, /plan2_self_assessment=true/);
     assert.equal(context.chartRow.sl_income_basis, 'self_assessment');
-    assert.equal(context.chartRow.sl_income, 33_350);
+    assert.equal(context.chartRow.sl_income, assessed[0].sl_income);
     const detail = getElementById('modal-student-loan-panel').innerHTML;
     assert.match(detail, /Assessed income \(Self Assessment\): £33,350/);
-    assert.deepEqual(cells(detail, 'Annual repayment (9%)'), ['£357', '£357']);
+    assert.deepEqual(cells(detail, 'Annual repayment (9%)'), ['£356', '£356']);
     assert.equal(getElementById('plan2-self-assessment-control').hidden, false);
 });
 
@@ -513,6 +756,7 @@ test('the methodology distinguishes the model CPI and both earnings factors from
     assert.match(page, /CPI model assumptions/);
     assert.match(page, /3\.18% from 2025 to 2026, 1\.93% from 2026 to 2027/);
     assert.match(page, /Illustrative starting salary/);
+    assert.match(page, /id="current_salary" value="30000"/);
     assert.match(page, /£34,000 median among leading graduate employers/);
     assert.match(page, /age multiplier.*2\.2×.*separate 1% annual growth/);
 });

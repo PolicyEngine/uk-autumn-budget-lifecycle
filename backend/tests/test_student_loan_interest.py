@@ -14,8 +14,10 @@ from main import (
     get_student_loan_interest_thresholds,
     calculate_student_loan,
     app,
+    ModelInputs,
     PLAN2_MARCH_RPI_FORECAST,
     STUDENT_LOAN_INTEREST_ADDITIONAL_RATE,
+    run_model,
 )
 
 
@@ -302,7 +304,7 @@ def test_2026_total_cap_applies_inside_taper():
 
 
 def calculate_api(**inputs):
-    response = TestClient(app).post("/calculate", json=inputs)
+    response = TestClient(app).post("/calculate/v2", json=inputs)
     assert response.status_code == 200
     return {row["year"]: row for row in response.json()["data"]}
 
@@ -310,7 +312,7 @@ def calculate_api(**inputs):
 def test_api_scenario_thresholds_payments_and_interest():
     salary = 40_000 / (1.10 * 1.01**2)
     row = calculate_api(current_age=22, current_salary=salary)[2027]
-    assert row["gross_income"] == 40_000
+    assert row["gross_income"] == pytest.approx(40_000)
     base_rate = (148 * 0.041 + 218 * 0.029) / 366
     excess_2026 = salary * 1.05 * 1.01 - 29_385
     rate_2026 = (148 * 0.032 + 217 * 0.041) / 365 + 0.03 * excess_2026 / 23_500
@@ -325,13 +327,34 @@ def test_api_scenario_thresholds_payments_and_interest():
         assert row[f"{scenario}_sl_interest_rate"] == pytest.approx(rate)
         assert row[f"{scenario}_sl_interest"] == round(interest)
         assert row[f"{scenario}_sl_debt"] == round(opening - payment + interest)
-    assert row["impact_sl_threshold_freeze"] == -108
+    assert row["impact_sl_threshold_freeze"] == pytest.approx(-108.45)
 
 
 def test_api_no_repayment_below_2026_threshold():
     row = calculate_api(current_age=22, current_salary=28_350 / (1.05 * 1.01))[2026]
-    assert row["gross_income"] == 28_350
+    assert row["gross_income"] == pytest.approx(28_350)
     assert row["baseline_sl_payment"] == row["reform_sl_payment"] == 0
+
+
+def test_earnings_and_repayments_anchor_to_an_older_workers_entered_2025_salary():
+    rows = {row["year"]: row for row in run_model(ModelInputs(current_age=50, current_salary=50_000))}
+    for year, age, earnings in ((2026, 51, 50_500), (2027, 52, 51_005)):
+        row = rows[year]
+        assert row["age"] == age
+        assert row["gross_income"] == pytest.approx(earnings)
+        assert row["employment_income"] == pytest.approx(earnings)
+        assert row["sl_income"] == pytest.approx(earnings)
+        for scenario in ("baseline", "reform"):
+            threshold = row[f"{scenario}_sl_threshold"]
+            assert row["sl_cash_flows"][scenario]["payment"] == pytest.approx((earnings - threshold) * 0.09)
+
+
+def test_earnings_keep_the_age_22_factor_before_age_22():
+    rows = {row["year"]: row for row in run_model(ModelInputs(current_age=18, current_salary=50_000))}
+    assert rows[2026]["employment_income"] == pytest.approx(50_500)
+    assert rows[2028]["employment_income"] == pytest.approx(50_000 * 1.01**3)
+    assert rows[2029]["employment_income"] == pytest.approx(50_000 * 1.01**4)
+    assert rows[2030]["employment_income"] == pytest.approx(50_000 * 1.05 * 1.01**5)
 
 
 def test_api_includes_final_repayment_in_impact():
@@ -340,7 +363,7 @@ def test_api_includes_final_repayment_in_impact():
                if row["baseline_sl_debt"] == row["reform_sl_debt"] == 0)
     assert row["baseline_sl_payment"] > 0
     assert row["reform_sl_payment"] == 0
-    assert row["impact_sl_threshold_freeze"] == row["baseline_sl_payment"]
+    assert row["impact_sl_threshold_freeze"] == row["sl_cash_flows"]["baseline"]["payment"]
     assert row["baseline_sl_interest"] == row["reform_sl_interest"] == 0
 
 
@@ -349,8 +372,11 @@ def test_api_reports_write_off_separately_from_interest():
     # Default graduation is in 2017. The first repayment is due in April 2018.
     final_repayment = rows[2047]
     row = rows[2048]
-    for scenario, payment in (("baseline", 2_631), ("reform", 3_039)):
-        assert final_repayment[f"{scenario}_sl_payment"] == payment
+    earnings = 40_000 * 2.20 / 1.50 * 1.01**22
+    for scenario in ("baseline", "reform"):
+        threshold, _ = get_student_loan_interest_thresholds(2047, is_reform=(scenario == "reform"))
+        expected_payment = (earnings - threshold) * 0.09
+        assert final_repayment["sl_cash_flows"][scenario]["payment"] == pytest.approx(expected_payment)
         assert final_repayment[f"{scenario}_sl_write_off"] == 0
         debt = final_repayment[f"{scenario}_sl_debt"]
         assert debt > 0
@@ -403,20 +429,22 @@ def test_self_assessment_includes_all_qualifying_unearned_income_for_payment_and
     assert paye[2026]["sl_income_basis"] == "paye"
     assert paye[2026]["sl_income"] == pytest.approx(28_350)
     assert paye[2026]["reform_sl_payment"] == 0
-    for year, bases in ((2026, (0.032, 0.041, 217)), (2027, (0.041, 0.029, 218))):
+    for year, bases, payments in (
+        (2026, (0.032, 0.041, 217), (356, 356)),
+        (2027, (0.041, 0.029, 218), (405, 513)),
+    ):
         row = assessed[year]
         assert row["sl_income_basis"] == "self_assessment"
         income = (33_350 if year == 2026 else
                   inputs["current_salary"] * 1.10 * 1.01**2 + 5_000 * 1.0193)
         assert row["sl_income"] == pytest.approx(income)
         april, september, autumn_days = bases
-        for scenario in ("baseline", "reform"):
+        for scenario, payment in zip(("baseline", "reform"), payments):
             lower, upper = row[f"{scenario}_sl_threshold"], row[f"{scenario}_sl_upper_threshold"]
             surcharge = 0.03 * (income - lower) / (upper - lower)
             rate = (148 * (april + surcharge) + autumn_days * (september + surcharge)) / (148 + autumn_days)
-            payment = (income - lower) * 0.09
             cash = row["sl_cash_flows"][scenario]
-            assert cash["payment"] == pytest.approx(payment)
+            assert cash["payment"] == payment
             assert row[f"{scenario}_sl_interest_rate"] == pytest.approx(rate)
             assert cash["interest"] == pytest.approx((cash["opening_debt"] - payment) * rate)
 
@@ -437,6 +465,14 @@ def test_self_assessment_excludes_unearned_income_at_the_combined_limit():
     indexed = at_limit_rows[2027]
     wages = inputs["current_salary"] * 1.10 * 1.01**2
     assert indexed["sl_income"] == pytest.approx(wages + 2_000 * 1.0193)
+    assert indexed["sl_cash_flows"]["baseline"]["payment"] == 130
+    assert indexed["sl_cash_flows"]["reform"]["payment"] == 238
+
+
+def test_self_assessment_repayment_does_not_exceed_fractional_opening_debt():
+    loan = calculate_student_loan(33_350, 123.45, 2026, 2026, self_assessment=True)
+    assert loan.payment == 123.45
+    assert loan.balance == loan.interest == 0
 
 
 def test_state_pension_enters_the_self_assessment_basis_only():
@@ -449,6 +485,14 @@ def test_state_pension_enters_the_self_assessment_basis_only():
     assessed_with_property = calculate_api(**{**inputs, "property_income_per_year": 5_000},
                                           plan2_self_assessment=True)[2026]
     assert assessed_with_property["sl_income"] == pytest.approx(assessed["sl_income"] + 5_000)
+
+
+def test_state_pension_projection_starts_at_the_published_2026_weekly_rate():
+    rows = calculate_api(current_age=67, retirement_age=67, plan2_self_assessment=True,
+                         dividends_per_year=0, savings_interest_per_year=0, property_income_per_year=0)
+    for year, expected in ((2026, 12_547.60), (2027, 12_861.29), (2028, 13_375.7416)):
+        assert rows[year]["state_pension"] == pytest.approx(expected)
+        assert rows[year]["sl_income"] == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("calculate", [
@@ -471,4 +515,4 @@ def test_api_preserves_precision_through_the_balance_breakdown():
         assert cash["closing_debt"] == pytest.approx(cash["opening_debt"] - cash["payment"] + cash["interest"])
     assert current["baseline"]["payment"] != round(current["baseline"]["payment"])
     assert current["reform"]["payment"] - current["baseline"]["payment"] == pytest.approx(188.55)
-    assert rows[2028]["impact_sl_threshold_freeze"] == -189
+    assert rows[2028]["impact_sl_threshold_freeze"] == pytest.approx(-188.55)

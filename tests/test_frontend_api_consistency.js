@@ -1,22 +1,7 @@
 const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
 
-const PROD_API_URL = 'https://uk-autumn-budget-lifecycle-578039519715.europe-west1.run.app';
-const FRONTEND_URL = 'https://uk-autumn-budget-lifecycle.vercel.app/';
-
-// Default parameters matching the frontend sliders exactly
-const DEFAULT_PARAMS = {
-    current_age: 22,
-    current_salary: 30000,
-    retirement_age: 67,
-    life_expectancy: 85,
-    student_loan_debt: 45000,
-    salary_sacrifice_per_year: 2000,
-    rail_spending_per_year: 2000,
-    petrol_spending_per_year: 500,
-    dividends_per_year: 500,
-    savings_interest_per_year: 500,
-    property_income_per_year: 0
-};
+const FRONTEND_URL = process.env.LOCAL_TEST ? 'http://localhost:8080/index.html' : 'https://uk-autumn-budget-lifecycle.vercel.app/';
 
 // Reforms to track
 const REFORM_KEYS = [
@@ -25,7 +10,8 @@ const REFORM_KEYS = [
     'impact_threshold_freeze',
     'impact_unearned_income_tax',
     'impact_salary_sacrifice_cap',
-    'impact_sl_threshold_freeze'
+    'impact_sl_threshold_freeze',
+    'impact_two_child_limit'
 ];
 
 // CPI forecasts matching the frontend exactly
@@ -57,15 +43,22 @@ function calculateNetImpactFromAPI(data, showRealTerms = true) {
 }
 
 async function main() {
+    const browser = await chromium.launch({ headless: true });
+    try {
+        await checkConsistency(await browser.newPage());
+    } finally {
+        await browser.close();
+    }
+}
+
+async function checkConsistency(page) {
     console.log('=== Frontend/API Consistency Test ===\n');
 
     // Step 1: Set up browser with interceptor FIRST
     console.log('1. Setting up browser with API interception...');
-    const browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage();
 
     let interceptedData = null;
-    await page.route('**/calculate', async route => {
+    await page.route('**/calculate/v2', async route => {
         const response = await route.fetch();
         const body = await response.json();
         interceptedData = body.data;
@@ -75,7 +68,8 @@ async function main() {
     // Step 2: Load frontend (interceptor captures the API call)
     console.log('2. Loading frontend...');
     await page.goto(FRONTEND_URL);
-    await page.waitForTimeout(5000);
+    await page.locator('.summary-item.highlighted .summary-value').waitFor();
+    assert.ok(interceptedData?.length, 'Expected a matched v2 API response');
 
     console.log(`   Intercepted ${interceptedData?.length} rows from API`);
     console.log(`   First year rail fare freeze: ${interceptedData?.[0]?.impact_rail_fare_freeze}`);
@@ -137,7 +131,11 @@ async function main() {
         }
     }
 
-    await browser.close();
+    assert.equal(myVsDOM, 0);
+    assert.equal(frontendVsDOM, 0);
 }
 
-main().catch(console.error);
+main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

@@ -21,11 +21,13 @@ make dev
 A merge to `main` triggers CI validation. Merges to `main` also deploy
 outside this repository's workflows: a connected Vercel project publishes the
 static frontend, and a Google Cloud Build trigger builds and deploys the Cloud
-Run API (both ran on the merge of #21). The frontend can publish before the API
-build finishes, or while a failed build waits for a fix. It shows the
-aggregate results with the older API and enables the new controls and detail
-tabs as their response fields become available. The manual steps below deploy
-the API by hand.
+Run API. Either deployment can finish first. The original `POST /calculate`
+keeps the model used by older pages, including pages cached for up to one hour
+under the Vercel configuration. The updated page uses `POST /calculate/v2`
+and checks for `model_version: "v2"`. If the API has yet to add that route, the
+page shows the rail-fare estimate and indicates which results and controls are
+unavailable. Keep `/calculate` compatible while any older pages may still send
+requests, including pages left open across a deployment.
 
 ### Backend (Google Cloud Run)
 
