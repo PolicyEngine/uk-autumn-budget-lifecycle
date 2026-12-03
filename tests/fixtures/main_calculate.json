@@ -1,0 +1,78 @@
+[
+  {
+    "data": [
+      {
+        "age": 23,
+        "year": 2026,
+        "gross_income": 40299,
+        "employment_income": 40299,
+        "state_pension": 0,
+        "income_tax": 5546,
+        "national_insurance": 2218,
+        "student_loan_payment": 1170,
+        "student_loan_debt_remaining": 45698,
+        "num_children": 0,
+        "baseline_net_income": 27033,
+        "impact_rail_fare_freeze": 108,
+        "impact_fuel_duty_freeze": 54,
+        "impact_threshold_freeze": 0,
+        "impact_unearned_income_tax": -42,
+        "impact_salary_sacrifice_cap": 0,
+        "impact_sl_threshold_freeze": 0,
+        "impact_two_child_limit": 0,
+        "baseline_pa": 12570,
+        "baseline_basic_threshold": 50270,
+        "baseline_taper_threshold": 100000,
+        "baseline_additional_threshold": 125140,
+        "reform_pa": 12570,
+        "reform_basic_threshold": 50270,
+        "reform_taper_threshold": 100000,
+        "reform_additional_threshold": 125140,
+        "baseline_sl_debt": 45698,
+        "reform_sl_debt": 45698,
+        "baseline_sl_payment": 1170,
+        "reform_sl_payment": 1170,
+        "baseline_sl_threshold": 27295,
+        "reform_sl_threshold": 27295
+      }
+    ]
+  },
+  {
+    "data": [
+      {
+        "age": 23,
+        "year": 2026,
+        "gross_income": 40299,
+        "employment_income": 40299,
+        "state_pension": 0,
+        "income_tax": 5546,
+        "national_insurance": 2218,
+        "student_loan_payment": 0,
+        "student_loan_debt_remaining": 0,
+        "num_children": 0,
+        "baseline_net_income": 28204,
+        "impact_rail_fare_freeze": 108,
+        "impact_fuel_duty_freeze": 54,
+        "impact_threshold_freeze": 0,
+        "impact_unearned_income_tax": -42,
+        "impact_salary_sacrifice_cap": 0,
+        "impact_sl_threshold_freeze": 0,
+        "impact_two_child_limit": 0,
+        "baseline_pa": 12570,
+        "baseline_basic_threshold": 50270,
+        "baseline_taper_threshold": 100000,
+        "baseline_additional_threshold": 125140,
+        "reform_pa": 12570,
+        "reform_basic_threshold": 50270,
+        "reform_taper_threshold": 100000,
+        "reform_additional_threshold": 125140,
+        "baseline_sl_debt": 0,
+        "reform_sl_debt": 0,
+        "baseline_sl_payment": 0,
+        "reform_sl_payment": 0,
+        "baseline_sl_threshold": 27295,
+        "reform_sl_threshold": 27295
+      }
+    ]
+  }
+]

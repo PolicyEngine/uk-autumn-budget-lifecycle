@@ -6,7 +6,7 @@ WORKDIR /app
 COPY pyproject.toml .
 RUN pip install --no-cache-dir fastapi uvicorn pydantic
 
-COPY main.py .
+COPY main.py legacy_api.py .
 
 # Cloud Run uses PORT env var
 ENV PORT=8000

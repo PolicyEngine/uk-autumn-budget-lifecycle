@@ -18,6 +18,17 @@ make dev
 
 ## Deployment
 
+A merge to `main` triggers CI validation. Merges to `main` also deploy
+outside this repository's workflows: a connected Vercel project publishes the
+static frontend, and a Google Cloud Build trigger builds and deploys the Cloud
+Run API. Either deployment can finish first. The original `POST /calculate`
+keeps the model used by older pages, including pages cached for up to one hour
+under the Vercel configuration. The updated page uses `POST /calculate/v2`
+and checks for `model_version: "v2"`. If the API has yet to add that route, the
+page shows the rail-fare estimate and indicates which results and controls are
+unavailable. Keep `/calculate` compatible while any older pages may still send
+requests, including pages left open across a deployment.
+
 ### Backend (Google Cloud Run)
 
 1. Build and push the Docker image:
